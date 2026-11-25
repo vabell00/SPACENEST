@@ -52,3 +52,18 @@ ON DUPLICATE KEY UPDATE
     VALUES(`password`),
     `password`
   );
+
+-- Tabel Admin Invites (Kode Undangan Sekali Pakai)
+CREATE TABLE IF NOT EXISTS `admin_invites` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `token_hash` CHAR(64) NOT NULL,
+  `created_by` INT NOT NULL,
+  `expires_at` DATETIME NOT NULL,
+  `used_at` DATETIME NULL DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_admin_invites_token_hash` (`token_hash`),
+  KEY `idx_admin_invites_created_by` (`created_by`),
+  CONSTRAINT `fk_admin_invites_created_by`
+    FOREIGN KEY (`created_by`) REFERENCES `users` (`id`)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;

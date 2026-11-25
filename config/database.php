@@ -1,4 +1,7 @@
 <?php
+// WIB dipakai sebelum DateTime('+15 minutes') pada admin_invite_generate.php dihitung.
+date_default_timezone_set('Asia/Jakarta');
+
 $host = getenv('SPACENEST_DB_HOST') ?: '127.0.0.1';
 $port = getenv('SPACENEST_DB_PORT') ?: '3306';
 $db   = getenv('SPACENEST_DB_NAME') ?: 'spacenest_db';
@@ -16,6 +19,8 @@ $options = [
 
 try {
     $pdo = new PDO($dsn, $user, $pass, $options);
+    // Samakan NOW()/CURRENT_TIMESTAMP MySQL dengan PHP (WIB) agar expires_at tidak selisih zona waktu.
+    $pdo->exec("SET time_zone = '+07:00'");
 } catch (\PDOException $e) {
     error_log('SPACENEST database connection failed: ' . $e->getMessage());
     throw $e;

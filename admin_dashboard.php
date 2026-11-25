@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config/database.php';
 session_start();
 
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+if (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
     header("Location: login.php");
     exit;
 }
@@ -72,9 +72,14 @@ include __DIR__ . '/includes/header.php';
             <h1 class="mt-1 text-2xl md:text-3xl font-extrabold text-stone-900">Panel Admin FTST</h1>
             <p class="mt-2 text-sm text-stone-600">Tinjau setiap laporan, perbarui progres, dan tambahkan catatan penanganan.</p>
         </div>
-        <a href="dashboard.php" class="hidden sm:inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-4 py-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100">
-            <i class="fa-solid fa-chart-pie"></i> Ringkasan
-        </a>
+        <div class="hidden sm:flex items-center gap-2">
+            <a href="dashboard.php" class="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-4 py-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-solid fa-chart-pie"></i> Ringkasan
+            </a>
+            <a href="admin_invite_generate.php" class="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-4 py-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-solid fa-user-plus"></i> Buat Kode Undangan Admin
+            </a>
+        </div>
     </div>
 
     <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5" aria-label="Ringkasan status laporan">
@@ -92,7 +97,7 @@ include __DIR__ . '/includes/header.php';
                 <div><p class="text-xs font-semibold text-stone-500"><?= $label ?></p><p class="text-2xl font-extrabold"><?= $count ?></p></div>
             </article>
         <?php endforeach; ?>
-    </div>
+    </section>
 
     <div class="glass-panel p-6 rounded-3xl">
         <div class="mb-5">

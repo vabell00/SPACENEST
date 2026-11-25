@@ -1,5 +1,4 @@
 <?php
-require_once __DIR__ . '/config/database.php';
 session_start();
 
 if (isset($_SESSION['user_id'])) {
@@ -15,49 +14,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? 'login';
     $mode = $action === 'register' ? 'register' : 'login';
 
-    if ($mode === 'register') {
-        $name = trim($_POST['name'] ?? '');
-        $email = trim($_POST['register_email'] ?? '');
-        $password = trim($_POST['register_password'] ?? '');
-        $prodi = trim($_POST['prodi'] ?? '');
+    try {
+        // Koneksi database hanya dibutuhkan saat submit, agar form tetap
+        // tampil instan walau server database sedang bermasalah.
+        require_once __DIR__ . '/config/database.php';
 
-        if ($name !== '' && $email !== '' && $password !== '' && $prodi !== '') {
-            $checkStmt = $pdo->prepare("SELECT id FROM users WHERE email = ?");
-            $checkStmt->execute([$email]);
+        if ($mode === 'register') {
+            $name = trim($_POST['name'] ?? '');
+            $email = trim($_POST['register_email'] ?? '');
+            $password = trim($_POST['register_password'] ?? '');
+            $prodi = trim($_POST['prodi'] ?? '');
 
-            if ($checkStmt->fetch()) {
-                $error = 'Email sudah terdaftar! Silakan gunakan email lain atau masuk.';
+            if ($name !== '' && $email !== '' && $password !== '' && $prodi !== '') {
+                $checkStmt = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+                $checkStmt->execute([$email]);
+
+                if ($checkStmt->fetch()) {
+                    $error = 'Email sudah terdaftar! Silakan gunakan email lain atau masuk.';
+                } else {
+                    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+                    $stmt = $pdo->prepare("INSERT INTO users (name, email, password, role, prodi) VALUES (?, ?, ?, 'pelapor', ?)");
+                    $stmt->execute([$name, $email, $hashedPassword, $prodi]);
+                    $success = 'Pendaftaran berhasil! Silakan masuk dengan akun Anda.';
+                }
             } else {
-                $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
-                $stmt = $pdo->prepare("INSERT INTO users (name, email, password, role, prodi) VALUES (?, ?, ?, 'pelapor', ?)");
-                $stmt->execute([$name, $email, $hashedPassword, $prodi]);
-                $success = 'Pendaftaran berhasil! Silakan masuk dengan akun Anda.';
+                $error = 'Semua kolom wajib diisi!';
             }
         } else {
-            $error = 'Semua kolom wajib diisi!';
-        }
-    } else {
-        $email = trim($_POST['email'] ?? '');
-        $password = trim($_POST['password'] ?? '');
+            $email = trim($_POST['email'] ?? '');
+            $password = trim($_POST['password'] ?? '');
 
-        if ($email !== '' && $password !== '') {
-            $stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
-            $stmt->execute([$email]);
-            $user = $stmt->fetch();
+            if ($email !== '' && $password !== '') {
+                $stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
+                $stmt->execute([$email]);
+                $user = $stmt->fetch();
 
-            if ($user && password_verify($password, $user['password'])) {
-                $_SESSION['user_id'] = $user['id'];
-                $_SESSION['name'] = $user['name'];
-                $_SESSION['role'] = $user['role'];
+                if ($user && password_verify($password, $user['password'])) {
+                    $_SESSION['user_id'] = $user['id'];
+                    $_SESSION['name'] = $user['name'];
+                    $_SESSION['role'] = $user['role'];
 
-                header("Location: " . ($user['role'] === 'admin' ? "admin_dashboard.php" : "dashboard.php"));
-                exit;
+                    header("Location: " . ($user['role'] === 'admin' ? "admin_dashboard.php" : "dashboard.php"));
+                    exit;
+                }
+
+                $error = 'Email atau kata sandi tidak valid!';
+            } else {
+                $error = 'Silakan isi semua kolom!';
             }
-
-            $error = 'Email atau kata sandi tidak valid!';
-        } else {
-            $error = 'Silakan isi semua kolom!';
         }
+    } catch (PDOException $e) {
+        error_log('SPACENEST auth database error: ' . $e->getMessage());
+        $error = 'Layanan database sedang tidak tersedia. Silakan coba lagi beberapa saat lagi.';
     }
 }
 

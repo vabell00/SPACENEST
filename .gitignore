@@ -9,3 +9,7 @@ desktop.ini
 
 # File log & cache
 *.log
+
+.agents/
+skills-lock.json
+*.zip

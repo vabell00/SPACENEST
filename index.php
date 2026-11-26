@@ -125,7 +125,7 @@ a:hover .logo-mark .egg { transform: translateY(-3px); }
     <!-- ================= NAVBAR ================= -->
     <div class="max-w-6xl mx-auto px-5 md:px-8 sticky top-3 z-50 pt-3">
         <header id="nav" class="glass-panel !rounded-full flex items-center justify-between gap-3 pl-3 pr-2 py-2">
-            <a href="index.php" class="flex items-center gap-3 min-w-0" aria-label="SPACENEST, beranda">
+            <a href="index.php" class="flex items-center gap-3 min-w-0" aria-label="SPACENEST">
 <svg class="logo-mark w-10 h-10 shrink-0" viewBox="0 0 44 44" fill="none" aria-hidden="true">
     <circle cx="22" cy="22" r="22" fill="#1c1917"/>
     <path d="M9.5 22a12.5 12.5 0 0 0 25 0" stroke="#fff" stroke-width="3" stroke-linecap="round"/>

@@ -115,7 +115,8 @@ $inviteValue = ($_SERVER['REQUEST_METHOD'] === 'POST') ? '' : $invitePrefill;
 include __DIR__ . '/includes/header.php';
 ?>
 
-<div class="max-w-md mx-auto mt-6 mb-10">
+<div class="mx-auto w-full max-w-[1280px] space-y-6">
+<div class="max-w-md mx-auto">
     <div class="glass-panel p-8 rounded-3xl shadow-xl border border-white/60">
         <div class="flex items-center gap-2 mb-2">
             <span class="px-3 py-1 bg-amber-600 text-white text-[10px] font-bold rounded-full uppercase tracking-wider">Registrasi Khusus</span>
@@ -186,6 +187,7 @@ include __DIR__ . '/includes/header.php';
             </div>
         <?php endif; ?>
     </div>
+</div>
 </div>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

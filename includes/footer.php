@@ -7,17 +7,24 @@
 </footer>
 
 <script>
-// Keep the sidebar highlight in sync with dashboard sections.
+// Keep the sidebar highlight in sync, including child pages.
 (function () {
     var links = Array.from(document.querySelectorAll('.site-sidebar a'));
     if (!links.length) return;
 
+    var parentPage = {
+        'laporan_detail.php': 'laporan_daftar.php',
+        'admin_invite_generate.php': 'admin_dashboard.php',
+        'admin_register.php': 'admin_dashboard.php'
+    };
+
     function updateActiveLink() {
         var current = new URL(window.location.href);
+        var currentPage = current.pathname.split('/').pop();
+        var activePage = parentPage[currentPage] || currentPage;
         var active = links.find(function (link) {
             var target = new URL(link.href, current);
-            return target.pathname === current.pathname
-                && (current.hash ? target.hash === current.hash : !target.hash);
+            return target.pathname.split('/').pop() === activePage;
         });
 
         links.forEach(function (link) {

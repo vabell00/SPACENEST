@@ -42,19 +42,12 @@ foreach ($reports as $r) {
 arsort($dist);
 $distMax = $dist ? max($dist) : 1;
 
-$statusChip = [
-    'Dikirim'      => 'bg-stone-200 text-stone-700',
-    'Diverifikasi' => 'bg-sky-100 text-sky-800',
-    'Diproses'     => 'bg-indigo-100 text-indigo-800',
-    'Selesai'      => 'bg-emerald-100 text-emerald-800',
-];
-$prioDot  = ['Rendah' => 'bg-emerald-500', 'Sedang' => 'bg-amber-500', 'Tinggi' => 'bg-rose-500'];
 $barColor = ['#1c1917', '#2fbf8f', '#e07a10', '#3b82f6', '#a78bfa'];
 
 include __DIR__ . '/includes/header.php';
 ?>
 
-<div class="space-y-6 max-w-[1280px]">
+<div class="mx-auto w-full max-w-[1280px] space-y-6">
 
     <?php if (($_GET['msg'] ?? '') === 'success'): ?>
         <div class="rounded-2xl bg-emerald-500/90 text-white text-sm font-semibold px-5 py-3" role="status">Laporan terkirim. Admin akan memverifikasinya.</div>
@@ -63,20 +56,25 @@ include __DIR__ . '/includes/header.php';
     <!-- Judul -->
     <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-            <p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-700">Dashboard <?= $is_admin ? 'pengelola' : 'pelapor' ?></p>
-            <h1 class="mt-2 text-3xl md:text-4xl font-extrabold">Ringkasan Laporan</h1>
+            <p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-700">Pantau laporan</p>
+            <h1 class="mt-2 text-3xl md:text-4xl font-extrabold">Dashboard Laporan</h1>
             <p class="mt-2 text-stone-600">Halo, <?= htmlspecialchars($_SESSION['name']) ?>. Pantau laporan fasilitas FTST dan perkembangan penanganannya di sini.</p>
         </div>
-        <a href="<?= $is_admin ? 'admin_dashboard.php' : 'laporan_buat.php' ?>" class="self-start md:self-auto shrink-0 inline-flex items-center gap-3 rounded-full bg-[#1c1917] text-white font-bold px-7 py-4 shadow-xl hover:bg-black transition">
-            <span class="w-5 h-5 rounded-full bg-[#2fbf8f] text-[#1c1917] grid place-items-center text-[10px]"><i class="fa-solid <?= $is_admin ? 'fa-screwdriver-wrench' : 'fa-plus' ?>"></i></span><?= $is_admin ? 'Kelola Laporan' : 'Buat Laporan Baru' ?>
-        </a>
+        <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
+            <a href="laporan_daftar.php" class="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-5 py-3 text-xs font-bold text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-solid fa-list-check"></i> Daftar laporan
+            </a>
+            <a href="<?= $is_admin ? 'admin_dashboard.php' : 'laporan_buat.php' ?>" class="inline-flex items-center gap-3 rounded-full bg-[#1c1917] text-white font-bold px-7 py-4 shadow-xl hover:bg-black transition">
+                <span class="w-5 h-5 rounded-full bg-[#2fbf8f] text-[#1c1917] grid place-items-center text-[10px]"><i class="fa-solid <?= $is_admin ? 'fa-screwdriver-wrench' : 'fa-plus' ?>"></i></span><?= $is_admin ? 'Kelola Laporan' : 'Buat Laporan Baru' ?>
+            </a>
+        </div>
     </div>
 
     <!-- Kartu statistik -->
     <section id="statistik" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 scroll-mt-6">
         <div class="col-span-full">
             <h2 class="text-2xl font-bold">Statistik Laporan</h2>
-            <p class="mt-1 text-sm text-stone-600">Ringkasan jumlah laporan dan progres penanganan.</p>
+            <p class="mt-1 text-sm text-stone-600">Statistik jumlah laporan dan progres penanganan.</p>
         </div>
         <?php
         $cards = [
@@ -102,103 +100,30 @@ include __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
     </section>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-
-        <!-- Distribusi masalah -->
-        <section class="glass-panel lg:col-span-5 p-7">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h2 class="text-xl font-bold"><?= $is_admin ? 'Distribusi Pelapor' : 'Kategori Laporan' ?></h2>
-                    <p class="text-sm text-stone-600"><?= $is_admin ? 'Jumlah laporan menurut program studi pelapor.' : 'Jumlah laporan menurut kategori fasilitas.' ?></p>
-                </div>
-                <span class="px-4 py-2 rounded-full bg-white text-sm font-bold shadow-sm">FTST <?= date('Y') ?></span>
+    <!-- Distribusi masalah -->
+    <section class="glass-panel p-7">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 class="text-xl font-bold"><?= $is_admin ? 'Distribusi Pelapor' : 'Kategori Laporan' ?></h2>
+                <p class="text-sm text-stone-600"><?= $is_admin ? 'Jumlah laporan menurut program studi pelapor.' : 'Jumlah laporan menurut kategori fasilitas.' ?></p>
             </div>
-            <?php if (!$dist): ?>
-                <p class="mt-10 text-center text-sm text-stone-500">Belum ada data untuk ditampilkan.</p>
-            <?php else: ?>
-                <ul class="mt-7 space-y-5">
-                    <?php $i = 0; foreach ($dist as $name => $n): ?>
-                        <li>
-                            <div class="flex justify-between text-sm font-semibold mb-1.5"><span><?= htmlspecialchars($name) ?></span><span><?= $n ?></span></div>
-                            <div class="h-3.5 rounded-full bg-black/5" role="img" aria-label="<?= htmlspecialchars($name) ?>: <?= $n ?> laporan">
-                                <div class="h-full rounded-full" style="width:<?= max(6, round(($n / $distMax) * 100)) ?>%;background:<?= $barColor[$i++ % count($barColor)] ?>"></div>
-                            </div>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            <?php endif; ?>
-        </section>
-
-        <!-- Aktivitas laporan -->
-        <section id="daftar" class="glass-panel lg:col-span-7 p-7 scroll-mt-6">
-            <div class="flex items-start justify-between gap-3">
-                <div>
-                    <h2 class="text-xl font-bold">Daftar Laporan</h2>
-                    <p class="text-sm text-stone-600"><?= $is_admin ? 'Pilih laporan untuk membuka detail dan riwayatnya.' : 'Pilih laporan untuk melihat detail dan riwayat status.' ?></p>
-                </div>
-                <span class="shrink-0 rounded-full bg-stone-100 px-3 py-1 text-xs font-bold text-stone-700"><?= count($reports) ?> laporan</span>
-                <?php if (count($reports) > 4): ?>
-                    <button type="button" id="toggleAll" aria-expanded="false" class="text-emerald-800 font-bold text-sm whitespace-nowrap hover:underline">Lihat Semua <i class="fa-solid fa-arrow-right ml-1"></i></button>
-                <?php endif; ?>
-            </div>
-
-            <?php if (empty($reports)): ?>
-                <div class="mt-8 rounded-2xl bg-white/60 p-8 text-center text-sm text-stone-600">
-                    <?php if ($is_admin): ?>
-                        Belum ada laporan masuk. Laporan yang dikirim pengguna akan muncul di sini.
-                    <?php else: ?>
-                        Belum ada laporan. <a href="laporan_buat.php" class="font-bold underline">Buat laporan pertama</a> untuk mulai memantau fasilitas.
-                    <?php endif; ?>
-                </div>
-            <?php else: ?>
-                <div id="list" class="mt-6 space-y-3 max-h-[26rem] overflow-y-auto pr-1">
-                    <?php foreach ($reports as $n => $r): ?>
-                        <a href="laporan_detail.php?id=<?= $r['id'] ?>" data-q="<?= htmlspecialchars(strtolower($r['facility_name'] . ' ' . $r['location'] . ' ' . $r['status'] . ' ' . $r['category'])) ?>"
-                           class="item <?= $n >= 4 ? 'extra hidden' : '' ?> block rounded-2xl bg-white/75 hover:bg-white p-4 pl-5 transition">
-                            <div class="flex items-center gap-2 text-xs">
-                                <span class="font-mono text-stone-500">SPT-<?= str_pad($r['id'], 3, '0', STR_PAD_LEFT) ?></span>
-                                <span class="px-3 py-1 rounded-full font-bold <?= $statusChip[$r['status']] ?>"><?= $r['status'] ?></span>
-                                <span class="ml-auto flex items-center gap-1.5 text-stone-500"><span class="w-2 h-2 rounded-full <?= $prioDot[$r['priority']] ?>"></span>Prioritas <?= $r['priority'] ?></span>
-                            </div>
-                            <div class="mt-1.5 font-bold text-lg tight"><?= htmlspecialchars($r['facility_name']) ?></div>
-                            <div class="flex items-center gap-2 text-stone-600 text-sm">
-                                <i class="fa-solid fa-location-dot text-rose-600"></i><?= htmlspecialchars($r['location']) ?>
-                                <?php if ($is_admin): ?><span class="ml-auto text-xs text-stone-500">Oleh <?= htmlspecialchars($r['reporter_name']) ?></span><?php endif; ?>
-                            </div>
-                        </a>
-                    <?php endforeach; ?>
-                    <p id="none" class="hidden text-center text-sm text-stone-500 py-6">Tidak ada laporan yang cocok dengan pencarian.</p>
-                </div>
-            <?php endif; ?>
-        </section>
-    </div>
+            <a href="laporan_daftar.php" class="px-4 py-2 rounded-full bg-white text-sm font-bold shadow-sm hover:bg-stone-50 transition">Lihat daftar &rarr;</a>
+        </div>
+        <?php if (!$dist): ?>
+            <p class="mt-10 text-center text-sm text-stone-500">Belum ada data untuk ditampilkan.</p>
+        <?php else: ?>
+            <ul class="mt-7 space-y-5">
+                <?php $i = 0; foreach ($dist as $name => $n): ?>
+                    <li>
+                        <div class="flex justify-between text-sm font-semibold mb-1.5"><span><?= htmlspecialchars($name) ?></span><span><?= $n ?></span></div>
+                        <div class="h-3.5 rounded-full bg-black/5" role="img" aria-label="<?= htmlspecialchars($name) ?>: <?= $n ?> laporan">
+                            <div class="h-full rounded-full" style="width:<?= max(6, round(($n / $distMax) * 100)) ?>%;background:<?= $barColor[$i++ % count($barColor)] ?>"></div>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+    </section>
 </div>
-
-<script>
-(function () {
-    var items = document.querySelectorAll('.item'), none = document.getElementById('none'),
-        btn = document.getElementById('toggleAll'), q = document.getElementById('q'), all = false;
-    function render() {
-        var term = (q && q.value || '').trim().toLowerCase(), shown = 0;
-        items.forEach(function (el) {
-            var match = !term || el.dataset.q.indexOf(term) > -1;
-            var hide = !match || (!term && !all && el.classList.contains('extra'));
-            el.classList.toggle('hidden', hide); if (!hide) shown++;
-        });
-        if (none) none.classList.toggle('hidden', shown > 0 || !items.length);
-    }
-    if (btn) btn.addEventListener('click', function () {
-        all = !all;
-        btn.setAttribute('aria-expanded', String(all));
-        btn.firstChild.nodeValue = all ? 'Ringkas ' : 'Lihat Semua ';
-        render();
-    });
-    if (q) {
-        q.addEventListener('input', render);
-        q.form.addEventListener('submit', function (e) { e.preventDefault(); document.getElementById('daftar').scrollIntoView(); });
-    }
-    render();
-})();
-</script>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

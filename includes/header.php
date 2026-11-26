@@ -7,18 +7,22 @@ $logged  = isset($_SESSION['user_id']);
 $isAdmin = $logged && ($_SESSION['role'] ?? '') === 'admin';
 $uname   = $logged ? $_SESSION['name'] : '';
 
+$navActive    = 'bg-[#1c1917] text-white';
+$navIdle      = 'text-stone-800 hover:bg-stone-100';
+$isAdminArea  = in_array($page, ['admin_dashboard.php', 'admin_invite_generate.php', 'admin_register.php'], true);
+$isReportArea = in_array($page, ['laporan_daftar.php', 'laporan_detail.php'], true);
+
 $initials = '';
 foreach (array_slice(preg_split('/\s+/', trim($uname)), 0, 2) as $w) {
     if (preg_match('/^./u', $w, $m)) { $initials .= function_exists('mb_strtoupper') ? mb_strtoupper($m[0]) : strtoupper($m[0]); }
 }
 
 $rail = [
-    ['dashboard.php',      'fa-house',        'Dashboard',      $page === 'dashboard.php'],
+    ['dashboard.php',        'fa-chart-pie',     'Dashboard',       $page === 'dashboard.php'],
+    ['laporan_daftar.php',   'fa-list-check',    'Daftar laporan',  $isReportArea],
 ];
 if (!$isAdmin) { $rail[] = ['laporan_buat.php', 'fa-plus', 'Buat laporan', $page === 'laporan_buat.php']; }
-$rail[] = ['dashboard.php#daftar', 'fa-list-check', 'Daftar laporan', false];
-if ($isAdmin) { $rail[] = ['admin_dashboard.php', 'fa-screwdriver-wrench', 'Panel admin', $page === 'admin_dashboard.php']; }
-$rail[] = ['dashboard.php#statistik', 'fa-chart-pie', 'Statistik', false];
+if ($isAdmin) { $rail[] = ['admin_dashboard.php', 'fa-screwdriver-wrench', 'Panel admin', $isAdminArea]; }
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -61,6 +65,8 @@ $rail[] = ['dashboard.php#statistik', 'fa-chart-pie', 'Statistik', false];
             margin-right: 1.5rem;
             padding-bottom: 3rem;
         }
+        /* Halaman tanpa sidebar (mis. undangan admin) tetap memakai <main> yang sama. */
+        .main-content-wrapper.main-content-full { margin-left: 1.5rem; }
 
         .pill { background: rgba(245,245,245, .8); border: 1px solid rgba(0,0,0,.1); box-shadow: 0 4px 12px -4px rgba(0,0,0,.05); }
         .stage { background: transparent; min-height: 70vh; }
@@ -83,14 +89,13 @@ $rail[] = ['dashboard.php#statistik', 'fa-chart-pie', 'Statistik', false];
         .rail-label { overflow: hidden; font-size: .75rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
         .sidebar-divider { height: 1px; margin: .55rem .5rem; background: rgba(28,25,23,.1); }
         .sidebar-brand { padding: .65rem .85rem .25rem; color: #78716c; font-size: .65rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-        .sidebar-refresh { color: #78716c; }
-        .sidebar-refresh:hover { color: #1c1917; }
         :focus-visible { outline: 3px solid #10b981; outline-offset: 2px; }
 
         @media (max-width: 767px) {
             .site-header { position: relative; }
             .site-sidebar { position: relative; left: auto; top: auto; width: 100% !important; flex-direction: row !important; align-items: center; overflow-x: auto; padding: .6rem !important; border-radius: 1.25rem; margin-bottom: 1rem; }
-            .main-content-wrapper { margin-top: 0; margin-left: 1rem; margin-right: 1rem; }
+            .main-content-wrapper,
+            .main-content-wrapper.main-content-full { margin-top: 0; margin-left: 1rem; margin-right: 1rem; }
             .rail-btn, .rail-btn.on { width: auto; min-height: 2.7rem; flex: none; padding: .55rem .75rem; }
             .sidebar-divider, .sidebar-brand { display: none; }
         }
@@ -116,22 +121,30 @@ $rail[] = ['dashboard.php#statistik', 'fa-chart-pie', 'Statistik', false];
 
         <?php if ($logged): ?>
         <!-- Form pencarian -->
-        <form action="dashboard.php" method="get" class="pill rounded-full flex items-center gap-2 px-4 py-1.5 flex-1 max-w-md mx-2" role="search">
-            <input id="q" name="q" value="<?= htmlspecialchars($_GET['q'] ?? '') ?>" type="search" autocomplete="off"
-                   placeholder="Cari laporan di dashboard..." aria-label="Cari laporan"
+        <form action="laporan_daftar.php" method="get" class="pill rounded-full flex items-center gap-2 px-4 py-1.5 flex-1 max-w-md mx-2" role="search">
+            <input id="q" name="q" value="<?= is_string($_GET['q'] ?? null) ? htmlspecialchars($_GET['q'], ENT_QUOTES, 'UTF-8') : '' ?>" type="search" autocomplete="off"
+                   placeholder="Cari laporan..." aria-label="Cari laporan"
                    class="flex-1 bg-transparent text-xs md:text-sm py-1.5 outline-none placeholder:text-stone-500 min-w-0">
+            <?php if ($page === 'laporan_daftar.php' && is_string($_GET['status'] ?? null) && $_GET['status'] !== ''): ?>
+                <input type="hidden" name="status" value="<?= htmlspecialchars($_GET['status'], ENT_QUOTES, 'UTF-8') ?>">
+            <?php endif; ?>
             <button type="button" id="mic" aria-label="Cari dengan suara" class="w-8 h-8 rounded-full bg-[#1c1917] text-white grid place-items-center text-xs shrink-0"><i class="fa-solid fa-microphone"></i></button>
         </form>
 
         <nav class="pill rounded-full p-1 flex items-center gap-1 text-xs md:text-sm font-bold shrink-0" aria-label="Akun dan halaman">
-            <a href="index.php" title="Kembali ke beranda" class="px-3 py-2 rounded-full flex items-center gap-1.5 text-stone-800 hover:bg-stone-100">
-                <i class="fa-solid fa-house"></i><span class="hidden xl:inline">Beranda</span>
+            <a href="dashboard.php" title="Dashboard laporan" class="px-3 py-2 rounded-full flex items-center gap-1.5 <?= $page === 'dashboard.php' ? $navActive : $navIdle ?>">
+                <i class="fa-solid fa-chart-pie"></i><span class="hidden xl:inline">Dashboard</span>
             </a>
+            <a href="laporan_daftar.php" title="Daftar laporan" class="px-3 py-2 rounded-full flex items-center gap-1.5 <?= $isReportArea ? $navActive : $navIdle ?>">
+                <i class="fa-solid fa-list-check"></i><span class="hidden xl:inline">Daftar laporan</span>
+            </a>
+            <?php if (!$isAdmin): ?>
+            <a href="laporan_buat.php" title="Buat laporan" class="px-3 py-2 rounded-full flex items-center gap-1.5 <?= $page === 'laporan_buat.php' ? $navActive : $navIdle ?>">
+                <i class="fa-solid fa-plus"></i><span class="hidden xl:inline">Buat laporan</span>
+            </a>
+            <?php endif; ?>
             <?php if ($isAdmin): ?>
-            <a href="dashboard.php" title="Ringkasan laporan" class="px-3 py-2 rounded-full flex items-center gap-1.5 <?= $page === 'dashboard.php' ? 'bg-[#1c1917] text-white' : 'text-stone-800 hover:bg-stone-100' ?>">
-                <i class="fa-solid fa-chart-pie"></i><span class="hidden xl:inline">Dashboard laporan</span>
-            </a>
-            <a href="admin_dashboard.php" class="px-3 py-2 rounded-full flex items-center gap-1.5 <?= $page === 'admin_dashboard.php' ? 'bg-[#1c1917] text-white' : 'text-stone-800 hover:bg-stone-100' ?>">
+            <a href="admin_dashboard.php" title="Panel admin" class="px-3 py-2 rounded-full flex items-center gap-1.5 <?= $isAdminArea ? $navActive : $navIdle ?>">
                 <i class="fa-solid fa-shield-halved"></i><span class="hidden xl:inline">Admin FTST</span>
             </a>
             <?php endif; ?>
@@ -139,8 +152,8 @@ $rail[] = ['dashboard.php#statistik', 'fa-chart-pie', 'Statistik', false];
         </nav>
         <?php else: ?>
         <nav class="pill rounded-full p-1.5 flex items-center gap-1 text-sm font-bold">
-            <a href="login.php" class="px-5 py-2.5 rounded-full <?= $page === 'login.php' ? 'bg-[#1c1917] text-white' : 'hover:bg-stone-100' ?>">Masuk</a>
-            <a href="register.php" class="px-5 py-2.5 rounded-full <?= $page === 'register.php' ? 'bg-[#1c1917] text-white' : 'hover:bg-stone-100' ?>">Daftar</a>
+            <a href="login.php" class="px-5 py-2.5 rounded-full <?= $page === 'login.php' ? $navActive : $navIdle ?>">Masuk</a>
+            <a href="register.php" class="px-5 py-2.5 rounded-full <?= $page === 'register.php' ? $navActive : $navIdle ?>">Daftar</a>
         </nav>
         <?php endif; ?>
     </header>
@@ -152,11 +165,10 @@ $rail[] = ['dashboard.php#statistik', 'fa-chart-pie', 'Statistik', false];
             <a href="<?= $href ?>" title="<?= $label ?>" aria-label="<?= $label ?>" <?= $on ? 'aria-current="page"' : '' ?> class="rail-btn <?= $on ? 'on' : '' ?>"><i class="fa-solid <?= $icon ?>"></i><span class="rail-label"><?= htmlspecialchars($label) ?></span></a>
         <?php endforeach; ?>
         <div class="sidebar-divider"></div>
-        <button type="button" onclick="location.reload()" title="Muat ulang halaman" aria-label="Muat ulang" class="rail-btn sidebar-refresh"><i class="fa-solid fa-rotate-right"></i><span class="rail-label">Muat ulang</span></button>
         <span class="sidebar-brand">Fakultas Teknik &amp; Sains Terapan</span>
     </aside>
     <?php endif; ?>
 
-    <!-- Pembungkus Konten Utama -->
-    <div class="main-content-wrapper">
-        <main class="stage min-w-0 w-full">
+    <!-- Pembungkus Konten Utama: satu <main> untuk seluruh halaman dashboard/admin -->
+    <div class="main-content-wrapper<?= $logged ? '' : ' main-content-full' ?>">
+        <main class="stage mx-auto min-w-0 w-full max-w-[1440px]">

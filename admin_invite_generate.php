@@ -68,7 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 include __DIR__ . '/includes/header.php';
 ?>
 
-<div class="max-w-lg mx-auto my-8 p-6 rounded-2xl border border-stone-200 bg-white shadow-sm">
+<div class="mx-auto w-full max-w-[1280px] space-y-6">
+<div class="max-w-lg mx-auto p-6 rounded-2xl border border-stone-200 bg-white shadow-sm">
     <h1 class="text-xl font-bold text-stone-800 mb-1">Buat Kode Undangan Admin</h1>
     <p class="text-xs text-stone-500 mb-5">
         Kode bersifat sekali pakai dan otomatis kedaluwarsa setelah 15 menit.
@@ -145,9 +146,10 @@ include __DIR__ . '/includes/header.php';
     </form>
 
     <div class="mt-5 pt-4 border-t border-stone-100 flex justify-between items-center text-xs text-stone-500">
-        <a href="admin_dashboard.php" class="text-amber-700 font-semibold hover:underline">&larr; Kembali ke Dasbor Admin</a>
+        <a href="admin_dashboard.php" class="text-amber-700 font-semibold hover:underline">&larr; Kembali ke Panel Admin</a>
         <a href="admin_register.php" class="hover:underline">Buka Form Daftar Admin &rarr;</a>
     </div>
+</div>
 </div>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

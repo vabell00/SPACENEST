@@ -47,7 +47,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
 
 // Query Laporan
 $reports = $pdo->query("SELECT r.*, u.name as reporter_name FROM reports r JOIN users u ON r.user_id = u.id ORDER BY r.created_at DESC")->fetchAll();
-$statusCounts = array_count_values(array_column($reports, 'status'));
 $statusStyles = [
     'Dikirim' => 'bg-stone-100 text-stone-700',
     'Diverifikasi' => 'bg-sky-100 text-sky-800',
@@ -58,53 +57,41 @@ $statusStyles = [
 include __DIR__ . '/includes/header.php';
 ?>
 
-<div class="mx-auto max-w-[1280px] space-y-6">
+<div class="mx-auto w-full max-w-[1280px] space-y-6">
     <?php if (($_GET['updated'] ?? '') === '1'): ?>
-        <div class="rounded-2xl bg-emerald-100 px-5 py-3 text-sm font-semibold text-emerald-800" role="status">Status laporan berhasil diperbarui.</div>
+        <div class="rounded-2xl bg-emerald-500/90 px-5 py-3 text-sm font-semibold text-white" role="status">Status laporan berhasil diperbarui.</div>
     <?php elseif (($_GET['error'] ?? '') === 'invalid'): ?>
-        <div class="rounded-2xl bg-rose-100 px-5 py-3 text-sm font-semibold text-rose-800" role="alert">Status atau ID laporan tidak valid.</div>
+        <div class="rounded-2xl bg-rose-500/90 px-5 py-3 text-sm font-semibold text-white" role="alert">Status atau ID laporan tidak valid.</div>
     <?php elseif (($_GET['error'] ?? '') === 'missing'): ?>
-        <div class="rounded-2xl bg-rose-100 px-5 py-3 text-sm font-semibold text-rose-800" role="alert">Laporan tidak ditemukan.</div>
+        <div class="rounded-2xl bg-rose-500/90 px-5 py-3 text-sm font-semibold text-white" role="alert">Laporan tidak ditemukan.</div>
     <?php endif; ?>
-    <div class="glass-panel p-6 rounded-3xl flex justify-between items-center">
+
+    <!-- Judul -->
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
             <p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-700">Ruang pengelola</p>
-            <h1 class="mt-1 text-2xl md:text-3xl font-extrabold text-stone-900">Panel Admin FTST</h1>
-            <p class="mt-2 text-sm text-stone-600">Tinjau setiap laporan, perbarui progres, dan tambahkan catatan penanganan.</p>
+            <h1 class="mt-2 text-3xl md:text-4xl font-extrabold">Panel Admin FTST</h1>
+            <p class="mt-2 text-stone-600">Tinjau setiap laporan, perbarui progres, dan tambahkan catatan penanganan. Total <?= count($reports) ?> laporan.</p>
         </div>
-        <div class="hidden sm:flex items-center gap-2">
-            <a href="dashboard.php" class="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-4 py-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100">
-                <i class="fa-solid fa-chart-pie"></i> Ringkasan
+        <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
+            <a href="dashboard.php" title="Buka Dashboard" class="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-5 py-3 text-xs font-bold text-stone-700 transition hover:bg-stone-100">
+                <i class="fa-solid fa-chart-pie"></i> Dashboard
             </a>
-            <a href="admin_invite_generate.php" class="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-4 py-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100">
-                <i class="fa-solid fa-user-plus"></i> Buat Kode Undangan Admin
+            <a href="admin_invite_generate.php" class="inline-flex items-center gap-3 rounded-full bg-[#1c1917] text-white font-bold px-7 py-4 shadow-xl hover:bg-black transition">
+                <span class="w-5 h-5 rounded-full bg-[#2fbf8f] text-[#1c1917] grid place-items-center text-[10px]"><i class="fa-solid fa-user-plus"></i></span>Buat Kode Undangan Admin
             </a>
         </div>
     </div>
 
-    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5" aria-label="Ringkasan status laporan">
-        <?php
-        $statusCards = [
-            ['Semua Laporan', count($reports), 'fa-folder-open', 'bg-stone-100 text-stone-700'],
-            ['Dikirim', $statusCounts['Dikirim'] ?? 0, 'fa-paper-plane', 'bg-slate-100 text-slate-700'],
-            ['Diverifikasi', $statusCounts['Diverifikasi'] ?? 0, 'fa-circle-check', 'bg-sky-100 text-sky-700'],
-            ['Diproses', $statusCounts['Diproses'] ?? 0, 'fa-screwdriver-wrench', 'bg-indigo-100 text-indigo-700'],
-            ['Selesai', $statusCounts['Selesai'] ?? 0, 'fa-circle-check', 'bg-emerald-100 text-emerald-700'],
-        ];
-        foreach ($statusCards as [$label, $count, $icon, $color]): ?>
-            <article class="glass-panel flex items-center gap-4 rounded-2xl p-5">
-                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full <?= $color ?>"><i class="fa-solid <?= $icon ?>"></i></span>
-                <div><p class="text-xs font-semibold text-stone-500"><?= $label ?></p><p class="text-2xl font-extrabold"><?= $count ?></p></div>
-            </article>
-        <?php endforeach; ?>
-    </section>
-
-    <div class="glass-panel p-6 rounded-3xl">
-        <div class="mb-5">
-            <h2 class="text-lg font-bold text-stone-900">Semua Laporan</h2>
-            <p class="text-xs text-stone-500">Perbarui status untuk mencatat perkembangan penanganan.</p>
+    <section class="glass-panel p-7">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 class="text-xl font-bold">Semua Laporan</h2>
+                <p class="text-sm text-stone-600">Perbarui status untuk mencatat perkembangan penanganan.</p>
+            </div>
+            <span class="px-4 py-2 rounded-full bg-white text-sm font-bold shadow-sm"><?= count($reports) ?> laporan</span>
         </div>
-        <div class="overflow-x-auto">
+        <div class="mt-6 overflow-x-auto">
             <table class="w-full text-left text-xs">
                 <thead>
                     <tr class="border-b border-stone-300/60 text-stone-500 font-semibold uppercase">
@@ -154,7 +141,7 @@ include __DIR__ . '/includes/header.php';
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
 </div>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

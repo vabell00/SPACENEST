@@ -223,7 +223,7 @@ $escapedSuccess = htmlspecialchars($success, ENT_QUOTES, 'UTF-8');
         <div class="auth-forms">
             <section id="login-panel" class="auth-form" aria-hidden="<?= $isRegister ? 'true' : 'false' ?>" <?= $isRegister ? 'inert' : '' ?>>
                 <div class="mb-6">
-                    <a href="index.php" class="inline-flex items-center gap-3 mb-5 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f]" aria-label="SPACENEST, beranda">
+                    <a href="index.php" class="inline-flex items-center gap-3 mb-5 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f]" aria-label="SPACENEST">
                         <svg class="h-11 w-11 shrink-0" viewBox="0 0 44 44" fill="none" aria-hidden="true">
                             <circle cx="22" cy="22" r="22" fill="#1c1917"/>
                             <path d="M9.5 22a12.5 12.5 0 0 0 25 0" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
@@ -272,7 +272,7 @@ $escapedSuccess = htmlspecialchars($success, ENT_QUOTES, 'UTF-8');
 
             <section id="register-panel" class="auth-form auth-register" aria-hidden="<?= $isRegister ? 'false' : 'true' ?>" <?= $isRegister ? '' : 'inert' ?>>
                 <div class="mb-5">
-                    <a href="index.php" class="inline-flex items-center gap-3 mb-4 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f]" aria-label="SPACENEST, beranda">
+                    <a href="index.php" class="inline-flex items-center gap-3 mb-4 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f]" aria-label="SPACENEST">
                         <svg class="h-10 w-10 shrink-0" viewBox="0 0 44 44" fill="none" aria-hidden="true">
                             <circle cx="22" cy="22" r="22" fill="#1c1917"/>
                             <path d="M9.5 22a12.5 12.5 0 0 0 25 0" stroke="#fff" stroke-width="3" stroke-linecap="round"/>

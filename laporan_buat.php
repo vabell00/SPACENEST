@@ -77,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 include __DIR__ . '/includes/header.php';
 ?>
 
+<div class="mx-auto w-full max-w-[1280px] space-y-6">
 <div class="max-w-2xl mx-auto">
     <div class="glass-panel p-8 rounded-3xl shadow-xl">
         <h2 class="text-xl font-bold text-stone-900 mb-1">Buat Laporan Fasilitas</h2>
@@ -138,6 +139,7 @@ include __DIR__ . '/includes/header.php';
             </div>
         </form>
     </div>
+</div>
 </div>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

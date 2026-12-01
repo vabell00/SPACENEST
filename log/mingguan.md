@@ -79,3 +79,86 @@
   - Meminta mereka mengimpor `database.sql` ke `spacenest_db` di XAMPP masing-masing sesuai panduan `README.md`.
 - [ ] **Manajemen Tugas Pertama (Sprint 1):**
   - Membuat **Issue #1** (Pengembangan Fitur/UI Utama oleh Andika) dan **Issue #2** (Perancangan Asset UI/Pengujian oleh Alif) pada tab *Issues* GitHub.
+
+---
+
+## MINGGU 2: Integrasi Tim, Perbaikan Struktur Root, & Sinkronisasi Environment
+
+* **Tanggal Execution:** 10 November 2026
+* **Penanggung Jawab / PM:** Vabellian Naoni
+* **Target Utama:** Merapikan direktori proyek ke root directory, mengimplementasikan workflow Feature Branching & Pull Request (PR) untuk redesign UI autentikasi, menyinkronkan file database `spacenest_db`, serta memastikan seluruh lingkungan XAMPP lokal terhubung lancar di branch `main`.
+
+---
+
+### 1. Rincian Kronologi & Aktivitas Teknis (What Was Done)
+
+#### A. Restrukturisasi Direktori Proyek (`fix` / `refactor`)
+1. **Eliminasi Subfolder Ganda (`ed99373`):**
+   - Memindahkan seluruh file utama (`index.php`, `login.php`, `register.php`, `dashboard.php`, `admin_dashboard.php`, `database.sql`, dll.) dari dalam subfolder ganda (`SPACENEST-main`) langsung ke *root directory* repositori.
+   - Menyesuaikan struktur folder `config/`, `includes/`, `assets/`, `docs/`, dan `log/` agar dapat diakses tanpa hambatan oleh Web Server Apache XAMPP.
+
+#### B. Redesign UI Autentikasi & Git Workflow (`style` / `feat`)
+1. **Pembaruan Halaman Login & Register (`a5895f4`):**
+   - Mengubah skema warna dan tata letak antarmuka `login.php` dan `register.php` agar lebih modern dan sesuai standar visual SPACENEST.
+2. **Penerapan Feature Branching & Pull Request (PR) Workflow:**
+   - **Feature Branching (`1-pembaruan-skema-warna-tampilan-halaman-login-redesign-pewarnaam`):** Mengisolasi pengerjaan fitur/redesign tampilan ke dalam cabang terpisah agar perubahan yang masih diuji coba tidak mengganggu kestabilan kode di branch utama (`main`).
+   - **Pull Request #2 & #3 (`aafb6aa` & `780156b`):** Pengajuan izin penggabungan kode dari feature branch ke branch `main`. Melalui proses *code review* dan verifikasi bersama, PR disetujui dan di-merge agar fitur baru resmi masuk ke kode utama proyek.
+   - **Remote & Local Sync (`4dd5292` & `63dc85e`):** Melakukan sinkronisasi riwayat commit antara GitHub remote dan XAMPP lokal agar lingkungan pengembangan kedua pengembang (`vabell00` dan `cahya01`) tetap identik.
+
+#### C. Sinkronisasi Database & Kredensial Admin (`feat` / `docs`)
+1. **Pembaruan Skema Database (`6ce5c25`):**
+   - Memperbarui skrip `database.sql` dengan enkripsi password standar dan penyesuaian tabel untuk akun admin.
+2. **Pembaruan Dokumentasi Testing (`README.md`):**
+   - Mengisi panduan kredensial pengujian lokal terbaru di `README.md`:
+     - **Pelapor:** `mahasiswa@unisma.ac.id` / `password123`
+     - **Admin:** `admin.ftst@unisma.ac.id` / `password123`
+
+---
+
+### 2. Troubleshooting & Verifikasi Environment Lokal
+
+1. **Uji Coba Sinkronisasi Database (`database.sql`):**
+   - *Tantangan:* Gagal login pada environment lokal `vabell00` setelah penyesuaian skema warna login oleh `cahya01`.
+   - *Penyebab:* File `database.sql` lokal belum di-impor ulang setelah ada pembaruan hash password di GitHub.
+   - *Solusi:* Melakukan `git pull origin main`, mengimpor ulang `database.sql` ke database `spacenest_db` via phpMyAdmin, serta mengonfirmasi parameter koneksi pada `config/database.php`.
+2. **Verifikasi Pengujian Form Login:**
+   - Berhasil login ke dashboard menggunakan akun mahasiswa dan admin tanpa kendala (*100% Pass*).
+
+---
+
+### 3. Rencana Tindak Lanjut (Next Action Items)
+
+- [ ] **Pengembangan Formulir Pelaporan Sarana (Sprint 1):**
+  - Mengembangkan antarmuka dan penanganan backend untuk pemuatan laporan kerusakan fasilitas pada `laporan_buat.php`.
+- [ ] **Pengembangan Dashboard Admin:**
+  - Menyusun tabel status pengajuan dan aksi validasi laporan oleh pihak sarpras di `admin_dashboard.php`.
+
+## Minggu ke-4 — Fitur Pelapor, Aset Lab, Panduan, Profil & Layout
+
+### Ringkasan Pekerjaan
+- **Dashboard Pelapor (`dashboard.php`):** Menampilkan foto laboratorium resmi FTST UM.ID (`labai.png`, `labiot.png`, `labelektro.png`, `labmesin.png`, `labsipil.png`) di *grid* fasilitas dengan *aspect ratio*/frame seragam, sudut membulat konsisten, dan *full-bleed* pada Lab AI serta Lab IoT; menambahkan kartu pelengkap aksi di slot *grid* serta merapikan bagian penutup sebelum *footer* menjadi paragraf informasi sederhana yang merujuk ke situs resmi FTST UM.ID.
+- **Aset & Penyimpanan Gambar (`assets/img/dashboard_user/` & `uploads/`):** Merapikan dan menyeragamkan nama file aset gambar laboratorium ke format `.png` (`labai.png`, `labelektro.png`, `labiot.png`, `labmesin.png`, `labsipil.png`), serta menyediakan folder unggahan (`uploads/`) untuk menampung file unggahan lokal/avatar/laporan.
+- **Halaman Panduan Pelaporan (`panduan_laporan.php`):** Membuat halaman panduan khusus peran pelapor yang memuat langkah pembuatan laporan, perbandingan contoh laporan spesifik vs kurang lengkap, rincian detail per jenis kendala, tautan cepat ke halaman laporan dan *dashboard*, serta menyambungkan aksesnya ke navigasi/menu pelapor.
+- **Halaman Profil Pelapor (`profil.php`):** Membuat halaman profil khusus pelapor dengan informasi akun, ringkasan aktivitas laporan, *form* ubah informasi dasar, penghapusan *bar* navigasi bawah yang duplikat, serta fitur CRUD foto profil (tampil foto dengan *fallback* inisial, unggah/ganti foto dengan validasi sisi server & hapus file lama, serta hapus foto).
+- **Interaksi Drag & Drop Unggah Foto (`profil.php`, `laporan_buat.php`, dll.):** Mengubah *input* unggah foto menjadi area *drag and drop* yang juga mendukung klik pilih file.
+- **Layout & Header/Footer (`includes/header.php`, `includes/footer.php`, `database.sql`):** Menyesuaikan *shell layout*, tampilan avatar di *header*, dan dukungan skema/data terkait fitur baru tanpa mengubah alur utama admin.
+
+### Catatan & Hal yang Masih Perlu Dibereskan / Diverifikasi Nanti
+- **Foto profil di *navbar*:** Masih muncul inisial NS di beberapa halaman—perlu dipastikan sinkronisasi *path* dan *session*/DB-nya benar-benar jalan.
+- **Lebar penuh konten (*full width*):** Di `panduan_laporan.php`, `profil.php`, dan `laporan_daftar.php` masih terasa belum penuh maksimal.
+
+---
+
+## Minggu ke-5 — Stabilisasi Auth, Pemindahan Section Fasilitas, Checkpoint Commit & Statistik Chart
+
+### Progres Awal Minggu ke-5
+- Menyelesaikan dan memvalidasi sistem autentikasi & registrasi berbasis PHP Native (katalog 8 prodi FTST: `S1INF`, `S1EKTR`, `D3EKTR`, `S1MSN`, `D3MSN`, `S1SPL`, `D3KOM`, `S1IND`; validasi NPM mahasiswa 14 digit; peran Dosen dengan kode akses `PRODI` + `DOSEN` tanpa spasi; *toggle* lihat/sembunyikan kata sandi & aturan kekuatan kata sandi; *rate limit* maksimal 3 percobaan gagal; CSRF token; `session_regenerate_id(true)`; *prepared statement*; serta *escaping* `htmlspecialchars`).
+- Memindahkan *section* **Fasilitas FTST UM.ID** dari `dashboard.php` ke `index.php` di antara bagian hero *"Setiap laporan punya jejak. Setiap perubahan tercatat."* dan *"Tiga langkah dari laporan sampai selesai"*.
+- Membatalkan blok statistik teks/panel putaran lalu dan memulihkan `dashboard.php` serta `admin_dashboard.php` setelah sempat terkena `git checkout --`, lalu memverifikasi seluruh file PHP (`php -l`) dan status *working tree* melalui audit kode.
+- Melakukan `git commit` dan `git push` ke branch `fix/stabilkan-php-native` untuk mengunci *checkpoint* progres fitur pelapor beserta perbaikan awal minggu ini.
+
+### Rencana & Fokus Lanjutan Minggu ke-5
+- **Statistik Berbentuk *Chart* (Opsi 1 Modifikasi):**
+  - **Halaman Pelapor (`dashboard.php` — *Personal Impact & Response Tracker*):** Visualisasi berbasis *chart* untuk status laporan pribadi dan aktivitas/riwayat laporan milik pelapor dengan *prepared statement* serta *empty state* yang rapi.
+  - **Halaman Admin (`admin_dashboard.php` — *Hotspot, Prodi & Category Intelligence*):** Visualisasi berbasis *chart* untuk **Top Hotspot Fasilitas**, **Sebaran per Program Studi FTST & Peran (Mahasiswa vs Dosen)**, serta **Sebaran per Kategori Kerusakan** (*Hardware/Lab*, *Jaringan/Internet*, *Mebel/Ruangan*, *Lainnya*, dll.).
+- **Persiapan CodeIgniter 4 & Hardening Tambahan:** Menjadikan fondasi PHP Native yang sudah stabil sebagai acuan transisi ke arsitektur MVC CodeIgniter 4, sekaligus merapikan *hardening* lanjutan bila diperlukan.

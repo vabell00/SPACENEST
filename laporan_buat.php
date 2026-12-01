@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 include __DIR__ . '/includes/header.php';
 ?>
 
-<div class="mx-auto w-full max-w-[1280px] space-y-6">
+<div class="content-shell space-y-6">
 <div class="max-w-2xl mx-auto">
     <div class="glass-panel p-8 rounded-3xl shadow-xl">
         <h2 class="text-xl font-bold text-stone-900 mb-1">Buat Laporan Fasilitas</h2>
@@ -129,8 +129,17 @@ include __DIR__ . '/includes/header.php';
             </div>
 
             <div>
-                <label class="block text-xs font-semibold text-stone-700 mb-1">Unggah Foto Kerusakan (US-09)</label>
-                <input type="file" name="image" accept="image/*" class="w-full text-xs text-stone-600 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-amber-100 file:text-amber-700 hover:file:bg-amber-200">
+                <label class="block text-xs font-semibold text-stone-700 mb-1" for="foto-laporan">Unggah Foto Kerusakan (US-09)</label>
+                <div class="sn-dropzone" data-upload-dropzone>
+                    <input id="foto-laporan" type="file" name="image" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" class="sr-only">
+                    <label for="foto-laporan" class="sn-drop-inner flex cursor-pointer flex-col items-center gap-2 rounded-2xl border border-dashed border-stone-300 bg-white/70 px-5 py-6 text-center" tabindex="0">
+                        <span class="grid h-10 w-10 place-items-center rounded-full bg-amber-100 text-amber-700"><i class="fa-solid fa-cloud-arrow-up"></i></span>
+                        <span class="text-xs font-bold text-stone-800">Seret foto ke sini atau klik untuk memilih</span>
+                        <span class="text-[11px] text-stone-500">JPG, PNG, atau WEBP · maksimal 5 MB · opsional</span>
+                        <span data-upload-name class="max-w-full truncate text-[11px] font-semibold text-stone-500">Belum ada file dipilih</span>
+                    </label>
+                    <img data-upload-preview alt="Pratinjau foto laporan yang dipilih" class="mt-3 hidden h-24 w-24 rounded-2xl border border-stone-200 object-cover object-center">
+                </div>
             </div>
 
             <div class="pt-4 flex justify-end space-x-3">

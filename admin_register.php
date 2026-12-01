@@ -1,5 +1,6 @@
 <?php
 session_start();
+require_once __DIR__ . '/includes/auth.php';
 
 // Token mentah hanya dipakai untuk pencocokan hash; tidak pernah dicatat di log.
 $invitePrefill = '';
@@ -43,7 +44,13 @@ $success = '';
 $nameValue = '';
 $emailValue = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+// CSRF wajib untuk form registrasi admin, termasuk akses via kode undangan.
+$csrfToken = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !spacenest_csrf_verify($csrfToken)) {
+    $error = 'Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.';
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $error === '') {
     $name       = is_string($_POST['name'] ?? null) ? trim($_POST['name']) : '';
     $email      = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
     $password   = is_string($_POST['password'] ?? null) ? $_POST['password'] : ''; // Sengaja tidak di-trim
@@ -142,6 +149,7 @@ include __DIR__ . '/includes/header.php';
         <?php endif; ?>
 
         <form method="POST" class="space-y-4">
+            <?= spacenest_csrf_input() ?>
             <div>
                 <label for="admin-name" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Nama Lengkap & Gelar *</label>
                 <div class="relative">

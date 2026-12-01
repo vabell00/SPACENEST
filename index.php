@@ -11,6 +11,19 @@ $dashboardUrl = $isAdmin ? 'admin_dashboard.php' : 'dashboard.php';
 $createUrl    = $logged ? ($isAdmin ? 'admin_dashboard.php' : 'laporan_buat.php') : 'register.php';
 $createLabel  = $logged ? ($isAdmin ? 'Buka Dashboard' : 'Buka formulir laporan') : 'Daftar untuk mengirim';
 
+// CTA kartu "Laporkan Fasilitas": pelapor ke form laporan, tamu ke login,
+// admin diarahkan ke panel admin agar tidak membuka form khusus pelapor.
+$facilityCtaUrl = $logged ? ($isAdmin ? 'admin_dashboard.php' : 'laporan_buat.php') : 'login.php';
+
+// Laboratorium resmi FTST UM.ID: [nama, deskripsi, gambar, ikon].
+$facilities = [
+    ['Laboratorium Artificial Intelligence (AI)', 'Mendukung praktik pemrograman, logika algoritma, basis data, dan analisis perangkat lunak.', 'assets/img/dashboard_user/labai.png', 'fa-brain'],
+    ['Laboratorium Internet of Things (IoT)', 'Mendukung praktik analisis perangkat komputer, arsitektur komputer, dan pemrograman berbasis internet controller.', 'assets/img/dashboard_user/labiot.png', 'fa-microchip'],
+    ['Laboratorium Elektronika', 'Tempat mempelajari rangkaian elektronika serta karakteristik dan perancangan komponennya.', 'assets/img/dashboard_user/labelektro.png', 'fa-bolt'],
+    ['Laboratorium Mesin', 'Fokus pada komponen mesin, desain, komputerisasi arsitektur, dan eksperimen modifikasi mesin.', 'assets/img/dashboard_user/labmesin.png', 'fa-gears'],
+    ['Laboratorium Sipil', 'Praktik struktur beton, mekanika tanah, rekayasa struktur, material bangunan, hidrolika, dan fluida.', 'assets/img/dashboard_user/labsipil.png', 'fa-ruler-combined'],
+];
+
 // Status laporan: [label, waktu contoh, catatan admin]
 $st = [
     ['Dikirim',      'Sen, 09.14', ''],
@@ -226,6 +239,77 @@ a:hover .logo-mark .egg { transform: translateY(-3px); }
                         <button type="button" class="pill !px-2 !py-2.5 text-center" aria-pressed="<?= $i === 2 ? 'true' : 'false' ?>"><?= $s[0] ?></button>
                     <?php endforeach; ?>
                 </div>
+            </div>
+        </section>
+
+        <!-- ================= FASILITAS ================= -->
+        <section id="fasilitas" class="max-w-6xl mx-auto px-5 md:px-8 scroll-mt-16" aria-labelledby="fasilitas-title">
+            <div class="rounded-3xl border border-stone-200/70 bg-white p-7 shadow-sm">
+                <div class="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-5">
+                    <div>
+                        <h2 id="fasilitas-title" class="text-xl font-bold">Fasilitas FTST UM.ID</h2>
+                        <p class="mt-1 text-sm text-stone-600">Laboratorium resmi Fakultas Teknik dan Sains Terapan Universitas Muhammadiyah Indonesia.</p>
+                    </div>
+                    <a href="https://ft.umindonesia.ac.id/?page_id=346" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 rounded-full border border-stone-200 px-4 py-2 text-xs font-bold text-stone-700 transition hover:bg-stone-50">
+                        Situs resmi <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    </a>
+                </div>
+
+                <ul class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <?php foreach ($facilities as $facility): ?>
+                        <?php
+                        $name  = htmlspecialchars($facility[0], ENT_QUOTES, 'UTF-8');
+                        $desc  = htmlspecialchars($facility[1], ENT_QUOTES, 'UTF-8');
+                        $photo = htmlspecialchars($facility[2], ENT_QUOTES, 'UTF-8');
+                        $icon  = htmlspecialchars($facility[3], ENT_QUOTES, 'UTF-8');
+                        ?>
+                        <li class="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" style="border-radius:12px;overflow:hidden;">
+                            <div class="relative h-44 w-full shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-stone-100" style="height:11rem;border-radius:12px;overflow:hidden;">
+                                <img src="<?= $photo ?>" alt="Foto <?= $name ?>" loading="lazy" decoding="async"
+                                     class="block h-full w-full scale-[1.15] object-cover object-center"
+                                     style="border-radius:0;padding:0;margin:0;transform:scale(1.15);"
+                                     onerror="this.style.display='none';this.nextElementSibling.style.display='grid';">
+                                <div class="absolute inset-0 place-items-center rounded-xl bg-stone-100 text-stone-400"
+                                     style="display:none;position:absolute;inset:0;place-items:center;border-radius:12px;overflow:hidden;" aria-hidden="true">
+                                    <i class="fa-solid <?= $icon ?> text-2xl"></i>
+                                </div>
+                            </div>
+                            <div class="flex flex-1 flex-col p-4">
+                                <p class="text-sm font-bold text-stone-900"><?= $name ?></p>
+                                <p class="mt-1 line-clamp-2 text-[11px] leading-relaxed text-stone-500"
+                                   style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;"><?= $desc ?></p>
+                            </div>
+                        </li>
+                    <?php endforeach; ?>
+
+                    <!-- Kartu pelengkap melengkapi grid 3x2 -->
+                    <li class="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" style="border-radius:12px;overflow:hidden;">
+                        <div class="relative grid h-44 w-full shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-100 bg-[#f5f5f4] text-[#2fbf8f]" style="height:11rem;border-radius:12px;overflow:hidden;">
+                            <span class="grid h-14 w-14 place-items-center rounded-full bg-white shadow-sm" style="border-radius:9999px;">
+                                <i class="fa-solid fa-plus text-xl text-[#1c1917]"></i>
+                            </span>
+                        </div>
+                        <div class="flex flex-1 flex-col p-4">
+                            <p class="text-sm font-bold text-stone-900">Laporkan Fasilitas</p>
+                            <p class="mt-1 line-clamp-2 text-[11px] leading-relaxed text-stone-500"
+                               style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;">Ada fasilitas yang perlu ditangani? Kirim laporanmu dalam beberapa langkah.</p>
+                            <div class="mt-4 flex flex-wrap items-center gap-3">
+                                <a href="<?= htmlspecialchars($facilityCtaUrl, ENT_QUOTES, 'UTF-8') ?>" class="inline-flex items-center gap-1.5 rounded-full bg-[#1c1917] px-3 py-2 text-[10px] font-bold text-white transition hover:bg-black">
+                                    <i class="fa-solid fa-plus"></i> Buat laporan
+                                </a>
+                                <a href="https://ft.umindonesia.ac.id/?page_id=346" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 hover:underline">
+                                    Situs resmi <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </li>
+                </ul>
+
+                <!-- Penutup ringan: sumber informasi fasilitas -->
+                <p class="mt-6 text-[11px] leading-relaxed text-stone-500">
+                    Informasi fasilitas di atas dikurasi dari
+                    <a href="https://ft.umindonesia.ac.id/?page_id=346" target="_blank" rel="noopener noreferrer" class="font-semibold text-emerald-800 underline decoration-emerald-700/40 underline-offset-2 hover:decoration-emerald-700">situs resmi FTST UM.ID</a>.
+                </p>
             </div>
         </section>
 

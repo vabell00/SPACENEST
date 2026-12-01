@@ -1,5 +1,6 @@
 <?php
 session_start();
+require_once __DIR__ . '/includes/auth.php';
 
 if (isset($_SESSION['user_id'])) {
     header("Location: index.php");
@@ -10,62 +11,162 @@ $mode = ($_GET['mode'] ?? 'login') === 'register' ? 'register' : 'login';
 $error = '';
 $success = '';
 
+// Nilai form dipertahankan agar pengguna tidak perlu mengetik ulang saat validasi gagal.
+$loginIdentifier = '';
+$regName = '';
+$regNpm = '';
+$regProdi = '';
+$regUserType = 'mahasiswa';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? 'login';
     $mode = $action === 'register' ? 'register' : 'login';
+    $csrfToken = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
 
-    try {
-        // Koneksi database hanya dibutuhkan saat submit, agar form tetap
-        // tampil instan walau server database sedang bermasalah.
-        require_once __DIR__ . '/config/database.php';
+    // CSRF wajib untuk login maupun registrasi.
+    if (!spacenest_csrf_verify($csrfToken)) {
+        $error = 'Sesi formulir kedaluwarsa. Muat ulang halaman lalu coba lagi.';
+    } else {
+        try {
+            // Koneksi database hanya dibutuhkan saat submit, agar form tetap
+            // tampil instan walau server database sedang bermasalah.
+            require_once __DIR__ . '/config/database.php';
+            spacenest_ensure_auth_schema($pdo);
 
-        if ($mode === 'register') {
-            $name = trim($_POST['name'] ?? '');
-            $email = trim($_POST['register_email'] ?? '');
-            $password = trim($_POST['register_password'] ?? '');
-            $prodi = trim($_POST['prodi'] ?? '');
+            if ($mode === 'register') {
+                $name       = trim((string) ($_POST['name'] ?? ''));
+                $userType   = spacenest_normalize_user_type((string) ($_POST['user_type'] ?? 'mahasiswa'));
+                $npm        = trim((string) ($_POST['npm'] ?? ''));
+                $prodi      = trim((string) ($_POST['prodi'] ?? ''));
+                $accessCode = (string) ($_POST['access_code'] ?? '');
+                $password   = (string) ($_POST['register_password'] ?? '');
 
-            if ($name !== '' && $email !== '' && $password !== '' && $prodi !== '') {
-                $checkStmt = $pdo->prepare("SELECT id FROM users WHERE email = ?");
-                $checkStmt->execute([$email]);
+                $regName = $name;
+                $regUserType = $userType;
+                $regNpm = $npm;
+                $regProdi = $prodi;
 
-                if ($checkStmt->fetch()) {
-                    $error = 'Email sudah terdaftar! Silakan gunakan email lain atau masuk.';
+                $userTypeValid = spacenest_user_type_is_valid($userType);
+                $identityLabel = spacenest_identity_short_label($userType);
+
+                $errors = [];
+                if ($name === '') {
+                    $errors[] = 'Nama lengkap wajib diisi.';
+                } elseif (spacenest_strlen($name) > 100) {
+                    $errors[] = 'Nama lengkap maksimal 100 karakter.';
+                }
+                if (!$userTypeValid) {
+                    $errors[] = 'Pilih peran pendaftar Mahasiswa atau Dosen.';
+                } elseif (!spacenest_identity_is_valid($userType, $npm)) {
+                    $errors[] = $userType === 'dosen'
+                        ? 'NIDN/nomor induk dosen wajib berupa angka 8–20 digit.'
+                        : 'NPM wajib tepat 14 digit angka.';
+                }
+                if (!spacenest_prodi_is_valid($prodi)) {
+                    $errors[] = 'Pilih program studi dari daftar yang tersedia.';
+                } elseif ($userTypeValid && !spacenest_access_code_matches($prodi, $accessCode, $userType)) {
+                    $errors[] = $userType === 'dosen'
+                        ? 'Kode akses Dosen harus berupa kode prodi diikuti DOSEN (contoh: S1INFDOSEN).'
+                        : 'Kode akses prodi tidak cocok dengan program studi yang dipilih.';
+                }
+                $passwordError = spacenest_password_error($password);
+                if ($passwordError !== '') {
+                    $errors[] = $passwordError;
+                }
+
+                if ($errors) {
+                    $error = implode(' ', $errors);
                 } else {
-                    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
-                    $stmt = $pdo->prepare("INSERT INTO users (name, email, password, role, prodi) VALUES (?, ?, ?, 'pelapor', ?)");
-                    $stmt->execute([$name, $email, $hashedPassword, $prodi]);
-                    $success = 'Pendaftaran berhasil! Silakan masuk dengan akun Anda.';
+                    $checkStmt = $pdo->prepare('SELECT id FROM users WHERE npm = ? LIMIT 1');
+                    $checkStmt->execute([$npm]);
+
+                    if ($checkStmt->fetchColumn()) {
+                        $error = $identityLabel . ' sudah terdaftar. Silakan masuk atau gunakan ' . $identityLabel . ' lain.';
+                    } else {
+                        try {
+                            $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+                            $stmt = $pdo->prepare(
+                                "INSERT INTO users (name, npm, user_type, email, password, role, prodi)
+                                 VALUES (?, ?, ?, NULL, ?, 'pelapor', ?)"
+                            );
+                            $stmt->execute([$name, $npm, $userType, $hashedPassword, $prodi]);
+                            $success = 'Pendaftaran berhasil! Silakan masuk menggunakan '
+                                . ($userType === 'dosen' ? 'NIDN/nomor induk' : 'NPM')
+                                . ' dan kata sandi Anda.';
+                            spacenest_csrf_rotate();
+                            $regName = '';
+                            $regNpm = '';
+                            $regProdi = '';
+                            $regUserType = 'mahasiswa';
+                        } catch (PDOException $e) {
+                            if ((string) $e->getCode() === '23000') {
+                                $error = $identityLabel . ' sudah terdaftar. Silakan masuk atau gunakan ' . $identityLabel . ' lain.';
+                            } else {
+                                throw $e;
+                            }
+                        }
+                    }
                 }
             } else {
-                $error = 'Semua kolom wajib diisi!';
-            }
-        } else {
-            $email = trim($_POST['email'] ?? '');
-            $password = trim($_POST['password'] ?? '');
+                $identifier = trim((string) ($_POST['identifier'] ?? $_POST['email'] ?? ''));
+                $password   = (string) ($_POST['password'] ?? '');
+                $loginIdentifier = $identifier;
 
-            if ($email !== '' && $password !== '') {
-                $stmt = $pdo->prepare("SELECT * FROM users WHERE email = ?");
-                $stmt->execute([$email]);
-                $user = $stmt->fetch();
+                if ($identifier === '' || $password === '') {
+                    $error = 'Silakan isi NPM/NIDN/email dan kata sandi.';
+                } else {
+                    $rate = spacenest_auth_rate_status($pdo, 'login', $identifier);
+                    if ($rate['blocked']) {
+                        $error = spacenest_auth_cooldown_message((int) $rate['retry_after']);
+                    } else {
+                        $isEmail = strpos($identifier, '@') !== false;
+                        $lookup = $isEmail ? strtolower($identifier) : $identifier;
 
-                if ($user && password_verify($password, $user['password'])) {
-                    $_SESSION['user_id'] = $user['id'];
-                    $_SESSION['name'] = $user['name'];
-                    $_SESSION['role'] = $user['role'];
+                        $stmt = $pdo->prepare(
+                            'SELECT id, name, email, password, role, prodi, user_type
+                             FROM users
+                             WHERE ' . ($isEmail ? 'email' : 'npm') . ' = ?
+                             LIMIT 1'
+                        );
+                        $stmt->execute([$lookup]);
+                        $user = $stmt->fetch();
 
-                    header("Location: " . ($user['role'] === 'admin' ? "admin_dashboard.php" : "dashboard.php"));
-                    exit;
+                        $roleValid = $user && in_array($user['role'], ['pelapor', 'admin'], true);
+                        if ($roleValid && password_verify($password, $user['password'])) {
+                            spacenest_auth_clear_failures($pdo, 'login', $identifier);
+
+                            // Perbarui hash lama bila algoritma password berubah.
+                            if (password_needs_rehash($user['password'], PASSWORD_DEFAULT)) {
+                                $rehash = $pdo->prepare('UPDATE users SET password = ? WHERE id = ?');
+                                $rehash->execute([password_hash($password, PASSWORD_DEFAULT), $user['id']]);
+                            }
+
+                            session_regenerate_id(true);
+                            $_SESSION['user_id'] = (int) $user['id'];
+                            $_SESSION['name'] = $user['name'];
+                            $_SESSION['role'] = $user['role'];
+                            $_SESSION['prodi'] = $user['prodi'];
+                            $_SESSION['user_type'] = $user['user_type'] ?? 'mahasiswa';
+                            unset($_SESSION['avatar']);
+                            spacenest_csrf_rotate();
+
+                            header('Location: ' . ($user['role'] === 'admin' ? 'admin_dashboard.php' : 'dashboard.php'));
+                            exit;
+                        }
+
+                        spacenest_auth_record_failure($pdo, 'login', $identifier);
+                        $after = spacenest_auth_rate_status($pdo, 'login', $identifier);
+                        $error = 'NPM/NIDN/email atau kata sandi tidak valid.';
+                        if ($after['blocked']) {
+                            $error .= ' ' . spacenest_auth_cooldown_message((int) $after['retry_after']);
+                        }
+                    }
                 }
-
-                $error = 'Email atau kata sandi tidak valid!';
-            } else {
-                $error = 'Silakan isi semua kolom!';
             }
+        } catch (PDOException $e) {
+            error_log('SPACENEST auth database error: ' . $e->getMessage());
+            $error = 'Layanan database sedang tidak tersedia. Silakan coba lagi beberapa saat lagi.';
         }
-    } catch (PDOException $e) {
-        error_log('SPACENEST auth database error: ' . $e->getMessage());
-        $error = 'Layanan database sedang tidak tersedia. Silakan coba lagi beberapa saat lagi.';
     }
 }
 
@@ -115,6 +216,10 @@ $escapedSuccess = htmlspecialchars($success, ENT_QUOTES, 'UTF-8');
         .auth-register {
             padding-top: 1.5rem;
             padding-bottom: 1.5rem;
+            /* Lima field + pesan validasi bisa lebih tinggi dari kartu; mulai dari atas
+               dan biarkan panel bergulir agar tidak terpotong. */
+            justify-content: flex-start;
+            overflow-y: auto;
         }
 
         .auth-overlay {
@@ -244,20 +349,28 @@ $escapedSuccess = htmlspecialchars($success, ENT_QUOTES, 'UTF-8');
                 <?php endif; ?>
 
                 <form method="POST" action="login.php" class="space-y-4">
+                    <?= spacenest_csrf_input() ?>
                     <input type="hidden" name="action" value="login">
                     <div>
-                        <label for="login-email" class="block text-xs font-bold text-stone-700 mb-1.5 uppercase tracking-wider">Email Kampus</label>
+                        <label for="login-identifier" class="block text-xs font-bold text-stone-700 mb-1.5 uppercase tracking-wider">NPM / NIDN / Email Kampus</label>
                         <div class="relative">
-                            <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-stone-400"><i class="fa-solid fa-envelope"></i></span>
-                            <input id="login-email" type="email" name="email" required autocomplete="email" placeholder="mahasiswa@unisma.ac.id" class="w-full pl-11 pr-4 py-3.5 rounded-2xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-sm font-medium text-stone-800 placeholder:text-stone-400 transition shadow-sm">
+                            <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-stone-400"><i class="fa-solid fa-id-card"></i></span>
+                            <input id="login-identifier" type="text" name="identifier" required autocomplete="username" autocapitalize="none" spellcheck="false" value="<?= htmlspecialchars($loginIdentifier, ENT_QUOTES, 'UTF-8') ?>" placeholder="NPM, NIDN, atau email kampus" class="w-full pl-11 pr-4 py-3.5 rounded-2xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-sm font-medium text-stone-800 placeholder:text-stone-400 transition shadow-sm">
                         </div>
                     </div>
                     <div>
                         <label for="login-password" class="block text-xs font-bold text-stone-700 mb-1.5 uppercase tracking-wider">Kata Sandi</label>
                         <div class="relative">
                             <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-stone-400"><i class="fa-solid fa-lock"></i></span>
-                            <input id="login-password" type="password" name="password" required autocomplete="current-password" placeholder="••••••••" class="w-full pl-11 pr-4 py-3.5 rounded-2xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-sm font-medium text-stone-800 placeholder:text-stone-400 transition shadow-sm">
+                            <input id="login-password" type="password" name="password" required autocomplete="current-password" placeholder="••••••••" class="w-full pl-11 pr-12 py-3.5 rounded-2xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-sm font-medium text-stone-800 placeholder:text-stone-400 transition shadow-sm">
+                            <button type="button" data-toggle-password="login-password" aria-controls="login-password" aria-label="Tampilkan kata sandi" aria-pressed="false" class="absolute inset-y-0 right-0 pr-4 flex items-center text-stone-400 hover:text-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f] rounded-r-2xl">
+                                <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                            </button>
                         </div>
+                    </div>
+                    <div class="flex items-center justify-between gap-3 text-[11px]">
+                        <span class="text-stone-500">Pelapor memakai NPM/NIDN, admin memakai email.</span>
+                        <a href="lupa_password.php" class="shrink-0 font-bold text-emerald-800 hover:underline">Lupa kata sandi?</a>
                     </div>
                     <button type="submit" class="w-full py-3.5 rounded-2xl bg-[#1c1917] hover:bg-stone-800 text-white font-bold text-sm transition shadow-lg hover:shadow-stone-900/20 flex items-center justify-center gap-2 mt-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f]">
                         <span>Masuk Sekarang</span><i class="fa-solid fa-arrow-right text-xs"></i>
@@ -299,41 +412,64 @@ $escapedSuccess = htmlspecialchars($success, ENT_QUOTES, 'UTF-8');
                 <?php endif; ?>
 
                 <form method="POST" action="login.php?mode=register" class="space-y-3">
+                    <?= spacenest_csrf_input() ?>
                     <input type="hidden" name="action" value="register">
                     <div>
                         <label for="register-name" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Nama Lengkap *</label>
                         <div class="relative">
                             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400"><i class="fa-solid fa-user text-xs"></i></span>
-                            <input id="register-name" type="text" name="name" required autocomplete="name" placeholder="Nama lengkap" class="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 placeholder:text-stone-400 transition">
+                            <input id="register-name" type="text" name="name" required autocomplete="name" maxlength="100" value="<?= htmlspecialchars($regName, ENT_QUOTES, 'UTF-8') ?>" placeholder="Nama lengkap" class="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 placeholder:text-stone-400 transition">
                         </div>
                     </div>
                     <div>
-                        <label for="register-email" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Email Kampus / Pribadi *</label>
+                        <label for="register-user-type" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Peran Pendaftar *</label>
                         <div class="relative">
-                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400"><i class="fa-solid fa-envelope text-xs"></i></span>
-                            <input id="register-email" type="email" name="register_email" required autocomplete="email" placeholder="mahasiswa@unisma.ac.id" class="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 placeholder:text-stone-400 transition">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400"><i class="fa-solid fa-users text-xs"></i></span>
+                            <select id="register-user-type" name="user_type" required class="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 transition">
+                                <?php foreach (spacenest_user_types() as $typeValue => $typeLabel): ?>
+                                    <option value="<?= htmlspecialchars($typeValue, ENT_QUOTES, 'UTF-8') ?>" <?= $regUserType === $typeValue ? 'selected' : '' ?>><?= htmlspecialchars($typeLabel, ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                     </div>
                     <div>
-                        <label for="register-prodi" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Program Studi / Unit *</label>
+                        <label for="register-npm" id="register-npm-label" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider"><?= htmlspecialchars(spacenest_identity_label($regUserType), ENT_QUOTES, 'UTF-8') ?> *</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400"><i class="fa-solid fa-id-card text-xs"></i></span>
+                            <input id="register-npm" type="text" name="npm" required inputmode="numeric" pattern="\d{14}" maxlength="14" autocomplete="username" value="<?= htmlspecialchars($regNpm, ENT_QUOTES, 'UTF-8') ?>" placeholder="NPM 14 digit" aria-describedby="register-npm-hint" class="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 placeholder:text-stone-400 transition">
+                        </div>
+                        <p id="register-npm-hint" class="mt-1 text-[10px] leading-relaxed text-stone-500">NPM mahasiswa wajib tepat 14 digit angka.</p>
+                    </div>
+                    <div>
+                        <label for="register-prodi" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Program Studi *</label>
                         <div class="relative">
                             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400"><i class="fa-solid fa-graduation-cap text-xs"></i></span>
                             <select id="register-prodi" name="prodi" required class="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 transition">
-                                <option value="" disabled selected>Pilih Program Studi</option>
-                                <option value="Teknik Informatika">Teknik Informatika (S1)</option>
-                                <option value="Teknik Elektro">Teknik Elektro (S1)</option>
-                                <option value="Teknik Mesin">Teknik Mesin (S1)</option>
-                                <option value="Teknik Sipil">Teknik Sipil (S1)</option>
-                                <option value="Dosen / Staf FTST">Dosen / Staf Fakultas</option>
+                                <option value="" disabled <?= $regProdi === '' ? 'selected' : '' ?>>Pilih Program Studi</option>
+                                <?php foreach (spacenest_prodi_catalog() as $prodiLabel => $prodiCode): ?>
+                                    <option value="<?= htmlspecialchars($prodiLabel, ENT_QUOTES, 'UTF-8') ?>" <?= $regProdi === $prodiLabel ? 'selected' : '' ?>><?= htmlspecialchars($prodiLabel, ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
+                    </div>
+                    <div>
+                        <label for="register-access-code" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Kode Akses Prodi *</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400"><i class="fa-solid fa-key text-xs"></i></span>
+                            <input id="register-access-code" type="text" name="access_code" required autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="20" placeholder="Masukkan kode akses prodi" aria-describedby="register-access-code-hint" class="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium font-mono tracking-wide text-stone-800 placeholder:font-sans placeholder:tracking-normal placeholder:text-stone-400 transition">
+                        </div>
+                        <p id="register-access-code-hint" class="mt-1 text-[10px] leading-relaxed text-stone-500">Kode akses prodi untuk Mahasiswa, contoh S1INF.</p>
                     </div>
                     <div>
                         <label for="register-password" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Kata Sandi *</label>
                         <div class="relative">
                             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400"><i class="fa-solid fa-lock text-xs"></i></span>
-                            <input id="register-password" type="password" name="register_password" required autocomplete="new-password" placeholder="••••••••" class="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 placeholder:text-stone-400 transition">
+                            <input id="register-password" type="password" name="register_password" required minlength="8" autocomplete="new-password" placeholder="••••••••" aria-describedby="register-password-hint" class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 placeholder:text-stone-400 transition">
+                            <button type="button" data-toggle-password="register-password" aria-controls="register-password" aria-label="Tampilkan kata sandi" aria-pressed="false" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-stone-400 hover:text-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f] rounded-r-xl">
+                                <i class="fa-solid fa-eye text-xs" aria-hidden="true"></i>
+                            </button>
                         </div>
+                        <p id="register-password-hint" class="mt-1 text-[10px] leading-relaxed text-stone-500">Minimal 8 karakter, serta memuat huruf kapital, huruf kecil, angka, dan simbol.</p>
                     </div>
                     <button type="submit" class="w-full py-3 rounded-xl bg-[#1c1917] hover:bg-stone-800 text-white font-bold text-xs transition shadow-lg hover:shadow-stone-900/20 flex items-center justify-center gap-2 mt-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f]">
                         <span>Daftar Sekarang</span><i class="fa-solid fa-arrow-right text-[10px]"></i>
@@ -405,6 +541,51 @@ $escapedSuccess = htmlspecialchars($success, ENT_QUOTES, 'UTF-8');
         window.addEventListener('popstate', () => {
             setAuthMode(new URLSearchParams(window.location.search).get('mode') === 'register' ? 'register' : 'login', false);
         });
+
+        // Tombol lihat/sembunyikan kata sandi.
+        document.querySelectorAll('[data-toggle-password]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const input = document.getElementById(button.dataset.togglePassword);
+                if (!input) {
+                    return;
+                }
+                const show = input.type === 'password';
+                input.type = show ? 'text' : 'password';
+                button.setAttribute('aria-pressed', String(show));
+                button.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+                const icon = button.querySelector('i');
+                if (icon) {
+                    icon.classList.toggle('fa-eye', !show);
+                    icon.classList.toggle('fa-eye-slash', show);
+                }
+            });
+        });
+
+        // Sinkronkan label, pola, dan bantuan identitas dengan peran pendaftar.
+        const userTypeSelect = document.getElementById('register-user-type');
+        const identityInput = document.getElementById('register-npm');
+        const identityLabel = document.getElementById('register-npm-label');
+        const identityHint = document.getElementById('register-npm-hint');
+        const accessCodeHint = document.getElementById('register-access-code-hint');
+
+        function syncIdentityForRole() {
+            const isDosen = userTypeSelect.value === 'dosen';
+            identityLabel.textContent = (isDosen ? 'NIDN / Nomor Induk Dosen' : 'NPM') + ' *';
+            identityInput.setAttribute('pattern', isDosen ? '\\d{8,20}' : '\\d{14}');
+            identityInput.setAttribute('maxlength', isDosen ? '20' : '14');
+            identityInput.setAttribute('placeholder', isDosen ? 'NIDN / nomor induk dosen' : 'NPM 14 digit');
+            identityHint.textContent = isDosen
+                ? 'NIDN/nomor induk dosen berupa angka 8–20 digit.'
+                : 'NPM mahasiswa wajib tepat 14 digit angka.';
+            accessCodeHint.textContent = isDosen
+                ? 'Kode akses Dosen = kode prodi diikuti DOSEN, contoh S1INFDOSEN.'
+                : 'Kode akses prodi untuk Mahasiswa, contoh S1INF.';
+        }
+
+        if (userTypeSelect && identityInput) {
+            userTypeSelect.addEventListener('change', syncIdentityForRole);
+            syncIdentityForRole();
+        }
     </script>
 </body>
 </html>

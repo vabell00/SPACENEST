@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/auth.php';
 session_start();
 
 if (empty($_SESSION['user_id'])) {
@@ -9,6 +10,15 @@ if (empty($_SESSION['user_id'])) {
 
 $user_id  = (int) $_SESSION['user_id'];
 $is_admin = ($_SESSION['role'] ?? '') === 'admin';
+
+// Migrasi auth ringan agar NPM pelapor bisa ditampilkan di daftar admin.
+$npmReady = true;
+try {
+    spacenest_ensure_auth_schema($pdo);
+} catch (Throwable $e) {
+    $npmReady = false;
+    error_log('SPACENEST auth schema migration failed: ' . $e->getMessage());
+}
 
 $statuses = ['Dikirim', 'Diverifikasi', 'Diproses', 'Selesai'];
 $statusFilter = $_GET['status'] ?? '';
@@ -34,7 +44,8 @@ if ($search !== '') {
     array_push($params, $like, $like, $like, $like);
 }
 
-$sql = 'SELECT r.*, u.name AS reporter_name FROM reports r JOIN users u ON r.user_id = u.id';
+$npmSelect = $npmReady ? ', u.npm AS reporter_npm, u.user_type AS reporter_user_type' : '';
+$sql = 'SELECT r.*, u.name AS reporter_name' . $npmSelect . ' FROM reports r JOIN users u ON r.user_id = u.id';
 if ($where) {
     $sql .= ' WHERE ' . implode(' AND ', $where);
 }
@@ -55,7 +66,7 @@ $prioDot = ['Rendah' => 'bg-emerald-500', 'Sedang' => 'bg-amber-500', 'Tinggi' =
 include __DIR__ . '/includes/header.php';
 ?>
 
-<div class="mx-auto w-full max-w-[1280px] space-y-6">
+<div class="<?= $is_admin ? 'mx-auto w-full max-w-[1280px] space-y-6' : 'content-shell space-y-6' ?>">
     <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
             <p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-700">Daftar laporan</p>
@@ -67,7 +78,7 @@ include __DIR__ . '/includes/header.php';
         </a>
     </div>
 
-    <section class="glass-panel p-7 rounded-3xl">
+    <section class="glass-panel w-full p-7 rounded-3xl">
         <form method="GET" action="laporan_daftar.php" class="flex flex-wrap items-center gap-3">
             <?php if ($search !== ''): ?>
                 <input type="hidden" name="q" value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>">
@@ -85,7 +96,7 @@ include __DIR__ . '/includes/header.php';
         <p class="mt-3 text-[11px] text-stone-500">Gunakan kolom pencarian di header untuk mencari fasilitas, lokasi, kategori, atau status.</p>
     </section>
 
-    <section class="glass-panel p-7 rounded-3xl">
+    <section class="glass-panel w-full p-7 rounded-3xl">
         <?php if (!$reports): ?>
             <div class="rounded-2xl bg-white/60 p-8 text-center text-sm text-stone-600">
                 <?php if ($is_admin): ?>
@@ -95,7 +106,7 @@ include __DIR__ . '/includes/header.php';
                 <?php endif; ?>
             </div>
         <?php else: ?>
-            <div id="list" class="space-y-3">
+            <div id="list" class="w-full space-y-3">
                 <?php foreach ($reports as $n => $r): ?>
                     <a href="laporan_detail.php?id=<?= $r['id'] ?>"
                        data-q="<?= htmlspecialchars(strtolower($r['facility_name'] . ' ' . $r['location'] . ' ' . $r['status'] . ' ' . $r['category']), ENT_QUOTES, 'UTF-8') ?>"
@@ -108,7 +119,13 @@ include __DIR__ . '/includes/header.php';
                         <div class="mt-1.5 font-bold text-lg tight"><?= htmlspecialchars($r['facility_name']) ?></div>
                         <div class="flex flex-wrap items-center gap-2 text-stone-600 text-sm">
                             <i class="fa-solid fa-location-dot text-rose-600"></i><?= htmlspecialchars($r['location']) ?>
-                            <?php if ($is_admin): ?><span class="ml-auto text-xs text-stone-500">Oleh <?= htmlspecialchars($r['reporter_name']) ?></span><?php endif; ?>
+                            <?php if ($is_admin): ?>
+                                <span class="ml-auto text-xs text-stone-500">
+                                    Oleh <?= htmlspecialchars($r['reporter_name']) ?><?php if (!empty($r['reporter_npm'])): ?>
+                                        <span class="font-mono text-stone-400">&middot; <?= htmlspecialchars(spacenest_identity_short_label((string) ($r['reporter_user_type'] ?? 'mahasiswa')), ENT_QUOTES, 'UTF-8') ?> <?= htmlspecialchars((string) $r['reporter_npm'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php endif; ?>
+                                </span>
+                            <?php endif; ?>
                             <span class="ml-auto text-xs font-semibold text-emerald-800">Lihat detail <i class="fa-solid fa-arrow-up-right-from-square"></i></span>
                         </div>
                     </a>

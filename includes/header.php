@@ -16,12 +16,54 @@ $initials = '';
 foreach (array_slice(preg_split('/\s+/', trim($uname)), 0, 2) as $w) {
     if (preg_match('/^./u', $w, $m)) { $initials .= function_exists('mb_strtoupper') ? mb_strtoupper($m[0]) : strtoupper($m[0]); }
 }
+if ($initials === '') { $initials = 'SN'; }
+
+// Avatar navbar: cek session dulu (langsung setelah unggah), lalu DB sebagai sumber utama.
+// Area admin sengaja tidak diubah: tetap memakai inisial seperti sebelumnya.
+$navAvatar = '';
+$navAvatarVersion = 0;
+if ($logged && !$isAdmin) {
+    $avatarCandidates = [];
+    if (isset($_SESSION['avatar']) && is_string($_SESSION['avatar'])) {
+        $avatarCandidates[] = $_SESSION['avatar'];
+    }
+    try {
+        require_once __DIR__ . '/../config/database.php';
+        $avatarStmt = $pdo->prepare('SELECT avatar FROM users WHERE id = ?');
+        $avatarStmt->execute([(int) $_SESSION['user_id']]);
+        $storedAvatar = $avatarStmt->fetchColumn();
+        if (is_string($storedAvatar) && $storedAvatar !== '') {
+            $avatarCandidates[] = $storedAvatar;
+        }
+    } catch (Throwable $e) {
+        error_log('SPACENEST navbar avatar lookup failed: ' . $e->getMessage());
+    }
+
+    // Terima nama file polos maupun nilai lama berisi path uploads/avatars/.
+    foreach ($avatarCandidates as $rawAvatar) {
+        $value = trim((string) $rawAvatar);
+        if ($value === '') { continue; }
+        $name = basename(str_replace('\\', '/', $value));
+        if ($name === '' || preg_match('/[^A-Za-z0-9._-]/', $name)) { continue; }
+
+        $path = __DIR__ . '/../uploads/avatars/' . $name;
+        if (is_file($path) && @getimagesize($path) !== false) {
+            $navAvatar = $name;
+            $navAvatarVersion = (int) @filemtime($path);
+            break;
+        }
+    }
+}
 
 $rail = [
     ['dashboard.php',        'fa-chart-pie',     'Dashboard',       $page === 'dashboard.php'],
     ['laporan_daftar.php',   'fa-list-check',    'Daftar laporan',  $isReportArea],
 ];
-if (!$isAdmin) { $rail[] = ['laporan_buat.php', 'fa-plus', 'Buat laporan', $page === 'laporan_buat.php']; }
+if (!$isAdmin) {
+    $rail[] = ['laporan_buat.php', 'fa-plus', 'Buat laporan', $page === 'laporan_buat.php'];
+    $rail[] = ['panduan_laporan.php', 'fa-book-open', 'Panduan laporan', $page === 'panduan_laporan.php'];
+    $rail[] = ['profil.php', 'fa-user', 'Profil saya', $page === 'profil.php'];
+}
 if ($isAdmin) { $rail[] = ['admin_dashboard.php', 'fa-screwdriver-wrench', 'Panel admin', $isAdminArea]; }
 ?>
 <!DOCTYPE html>
@@ -62,7 +104,7 @@ if ($isAdmin) { $rail[] = ['admin_dashboard.php', 'fa-screwdriver-wrench', 'Pane
         .main-content-wrapper {
             margin-top: 4.5rem;
             margin-left: 15rem;
-            margin-right: 1.5rem;
+            margin-right: 0;
             padding-bottom: 3rem;
         }
         /* Halaman tanpa sidebar (mis. undangan admin) tetap memakai <main> yang sama. */
@@ -70,6 +112,8 @@ if ($isAdmin) { $rail[] = ['admin_dashboard.php', 'fa-screwdriver-wrench', 'Pane
 
         .pill { background: rgba(245,245,245, .8); border: 1px solid rgba(0,0,0,.1); box-shadow: 0 4px 12px -4px rgba(0,0,0,.05); }
         .stage { background: transparent; min-height: 70vh; }
+        /* Konten pelapor memenuhi area <main>; tanpa batas lebar yang menyisakan ruang kosong. */
+        .content-shell { width: 100%; max-width: none; }
 
         /* Panel & kartu */
         .glass-panel { background: rgba(245,245,245, .8); border-radius: 2rem; box-shadow: 0 4px 20px -4px rgba(0,0,0,.05); }
@@ -107,7 +151,16 @@ if ($isAdmin) { $rail[] = ['admin_dashboard.php', 'fa-screwdriver-wrench', 'Pane
     <!-- Bilah atas (Fixed) -->
     <header class="site-header flex items-center justify-between gap-2 px-4 md:px-8 py-3 border-b border-stone-100">
         <div class="flex items-center gap-3 min-w-0 shrink-0">
-            <div class="w-11 h-11 shrink-0 rounded-full bg-[#1c1917] text-white grid place-items-center text-sm font-extrabold"><?= $logged ? htmlspecialchars($initials) : 'SN' ?></div>
+            <div class="relative h-11 w-11 shrink-0 overflow-hidden rounded-full border border-stone-200 bg-stone-100">
+                <?php if ($navAvatar !== ''): ?>
+                    <img src="uploads/avatars/<?= htmlspecialchars($navAvatar, ENT_QUOTES, 'UTF-8') ?>?v=<?= $navAvatarVersion ?>" alt="Foto profil <?= htmlspecialchars($uname, ENT_QUOTES, 'UTF-8') ?>"
+                         class="block h-full w-full rounded-full object-cover object-center"
+                         onerror="this.style.display='none';this.nextElementSibling.style.display='grid';">
+                    <div class="grid h-full w-full place-items-center rounded-full bg-[#1c1917] text-sm font-extrabold text-white" style="display:none;" aria-hidden="true"><?= htmlspecialchars($initials, ENT_QUOTES, 'UTF-8') ?></div>
+                <?php else: ?>
+                    <div class="grid h-full w-full place-items-center rounded-full bg-[#1c1917] text-sm font-extrabold text-white"><?= htmlspecialchars($initials, ENT_QUOTES, 'UTF-8') ?></div>
+                <?php endif; ?>
+            </div>
             <div class="leading-tight min-w-0 hidden sm:block">
                 <?php if ($logged): ?>
                     <div class="text-[10px] font-semibold uppercase tracking-wide text-stone-600 flex items-center gap-1.5">Welcome back <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span></div>
@@ -142,6 +195,12 @@ if ($isAdmin) { $rail[] = ['admin_dashboard.php', 'fa-screwdriver-wrench', 'Pane
             <a href="laporan_buat.php" title="Buat laporan" class="px-3 py-2 rounded-full flex items-center gap-1.5 <?= $page === 'laporan_buat.php' ? $navActive : $navIdle ?>">
                 <i class="fa-solid fa-plus"></i><span class="hidden xl:inline">Buat laporan</span>
             </a>
+            <a href="panduan_laporan.php" title="Panduan laporan" class="px-3 py-2 rounded-full flex items-center gap-1.5 <?= $page === 'panduan_laporan.php' ? $navActive : $navIdle ?>">
+                <i class="fa-solid fa-book-open"></i><span class="hidden xl:inline">Panduan</span>
+            </a>
+            <a href="profil.php" title="Profil saya" class="px-3 py-2 rounded-full flex items-center gap-1.5 <?= $page === 'profil.php' ? $navActive : $navIdle ?>">
+                <i class="fa-solid fa-user"></i><span class="hidden xl:inline">Profil</span>
+            </a>
             <?php endif; ?>
             <?php if ($isAdmin): ?>
             <a href="admin_dashboard.php" title="Panel admin" class="px-3 py-2 rounded-full flex items-center gap-1.5 <?= $isAdminArea ? $navActive : $navIdle ?>">
@@ -171,4 +230,4 @@ if ($isAdmin) { $rail[] = ['admin_dashboard.php', 'fa-screwdriver-wrench', 'Pane
 
     <!-- Pembungkus Konten Utama: satu <main> untuk seluruh halaman dashboard/admin -->
     <div class="main-content-wrapper<?= $logged ? '' : ' main-content-full' ?>">
-        <main class="stage mx-auto min-w-0 w-full max-w-[1440px]">
+        <main class="stage min-w-0 w-full max-w-none">

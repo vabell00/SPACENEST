@@ -1,10 +1,20 @@
 <?php
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/auth.php';
 session_start();
 
 if (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
     header("Location: login.php");
     exit;
+}
+
+// Migrasi auth ringan agar identitas NPM pelapor bisa ditampilkan dengan aman.
+$npmReady = true;
+try {
+    spacenest_ensure_auth_schema($pdo);
+} catch (Throwable $e) {
+    $npmReady = false;
+    error_log('SPACENEST auth schema migration failed: ' . $e->getMessage());
 }
 
 // Update Status Handler (US-06, US-07)
@@ -45,8 +55,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
     exit;
 }
 
-// Query Laporan
-$reports = $pdo->query("SELECT r.*, u.name as reporter_name FROM reports r JOIN users u ON r.user_id = u.id ORDER BY r.created_at DESC")->fetchAll();
+// Query Laporan (prepared statement, identitas pelapor opsional menyesuaikan skema).
+$npmSelect = $npmReady ? ', u.npm AS reporter_npm, u.user_type AS reporter_user_type' : '';
+$reportsStmt = $pdo->prepare(
+    "SELECT r.*, u.name AS reporter_name{$npmSelect}
+     FROM reports r
+     JOIN users u ON r.user_id = u.id
+     ORDER BY r.created_at DESC"
+);
+$reportsStmt->execute();
+$reports = $reportsStmt->fetchAll();
+
 $statusStyles = [
     'Dikirim' => 'bg-stone-100 text-stone-700',
     'Diverifikasi' => 'bg-sky-100 text-sky-800',
@@ -95,8 +114,8 @@ include __DIR__ . '/includes/header.php';
             <table class="w-full text-left text-xs">
                 <thead>
                     <tr class="border-b border-stone-300/60 text-stone-500 font-semibold uppercase">
-                        <th class="pb-3 px-2">ID & Pelapor</th>
-                        <th class="pb-3 px-2">Fasilitas & Lokasi</th>
+                        <th class="pb-3 px-2">ID &amp; Pelapor</th>
+                        <th class="pb-3 px-2">Fasilitas &amp; Lokasi</th>
                         <th class="pb-3 px-2">Status Saat Ini</th>
                         <th class="pb-3 px-2">Perbarui Status</th>
                     </tr>
@@ -110,22 +129,32 @@ include __DIR__ . '/includes/header.php';
                         </td></tr>
                     <?php endif; ?>
                     <?php foreach ($reports as $r): ?>
+                        <?php
+                        $reporterNpm = (string) ($r['reporter_npm'] ?? '');
+                        $reporterType = (string) ($r['reporter_user_type'] ?? 'mahasiswa');
+                        $identityLabel = spacenest_identity_short_label($reporterType);
+                        ?>
                         <tr class="hover:bg-white/40 transition">
                             <td class="py-3.5 px-2">
-                                <div class="font-bold text-stone-900">#<?= $r['id'] ?> - <?= htmlspecialchars($r['reporter_name']) ?></div>
-                                <div class="text-[11px] text-stone-400"><?= date('d M Y', strtotime($r['created_at'])) ?></div>
+                                <div class="font-bold text-stone-900">#<?= (int) $r['id'] ?> - <?= htmlspecialchars((string) $r['reporter_name'], ENT_QUOTES, 'UTF-8') ?></div>
+                                <div class="text-[11px] text-stone-400">
+                                    <?= date('d M Y', strtotime((string) $r['created_at'])) ?>
+                                    <?php if ($reporterNpm !== ''): ?>
+                                        <span class="font-mono">&middot; <?= htmlspecialchars($identityLabel, ENT_QUOTES, 'UTF-8') ?> <?= htmlspecialchars($reporterNpm, ENT_QUOTES, 'UTF-8') ?></span>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                             <td class="py-3.5 px-2">
-                                <div class="font-semibold text-stone-800"><?= htmlspecialchars($r['facility_name']) ?></div>
-                                <div class="text-[11px] text-stone-500"><?= htmlspecialchars($r['location']) ?></div>
-                                <a href="laporan_detail.php?id=<?= $r['id'] ?>" class="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline">Lihat detail <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+                                <div class="font-semibold text-stone-800"><?= htmlspecialchars((string) $r['facility_name'], ENT_QUOTES, 'UTF-8') ?></div>
+                                <div class="text-[11px] text-stone-500"><?= htmlspecialchars((string) $r['location'], ENT_QUOTES, 'UTF-8') ?></div>
+                                <a href="laporan_detail.php?id=<?= (int) $r['id'] ?>" class="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline">Lihat detail <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
                             </td>
                             <td class="py-3.5 px-2">
-                                <span class="px-2.5 py-1 rounded-full font-bold text-[10px] <?= $statusStyles[$r['status']] ?? 'bg-stone-100 text-stone-700' ?>"><?= htmlspecialchars($r['status']) ?></span>
+                                <span class="px-2.5 py-1 rounded-full font-bold text-[10px] <?= $statusStyles[$r['status']] ?? 'bg-stone-100 text-stone-700' ?>"><?= htmlspecialchars((string) $r['status'], ENT_QUOTES, 'UTF-8') ?></span>
                             </td>
                             <td class="py-3.5 px-2">
                                 <form method="POST" class="flex items-center space-x-2">
-                                    <input type="hidden" name="report_id" value="<?= $r['id'] ?>">
+                                    <input type="hidden" name="report_id" value="<?= (int) $r['id'] ?>">
                                     <select name="status" class="px-2 py-1 rounded border border-stone-300 text-xs bg-white">
                                         <option value="Dikirim" <?= $r['status']==='Dikirim'?'selected':'' ?>>Dikirim</option>
                                         <option value="Diverifikasi" <?= $r['status']==='Diverifikasi'?'selected':'' ?>>Diverifikasi</option>

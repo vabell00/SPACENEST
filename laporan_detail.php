@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/auth.php';
 session_start();
 
 if (!isset($_SESSION['user_id'])) {
@@ -7,8 +8,18 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
+// Migrasi auth ringan agar identitas NPM pelapor bisa ditampilkan.
+$npmReady = true;
+try {
+    spacenest_ensure_auth_schema($pdo);
+} catch (Throwable $e) {
+    $npmReady = false;
+    error_log('SPACENEST auth schema migration failed: ' . $e->getMessage());
+}
+
 $id = $_GET['id'] ?? 0;
-$stmt = $pdo->prepare("SELECT r.*, u.name as reporter_name, u.email FROM reports r JOIN users u ON r.user_id = u.id WHERE r.id = ?");
+$npmSelect = $npmReady ? ', u.npm, u.user_type' : '';
+$stmt = $pdo->prepare("SELECT r.*, u.name as reporter_name, u.email{$npmSelect} FROM reports r JOIN users u ON r.user_id = u.id WHERE r.id = ?");
 $stmt->execute([$id]);
 $report = $stmt->fetch();
 
@@ -20,6 +31,15 @@ if (!$report) {
 // Cek hak akses jika bukan admin atau pemilik
 if ($_SESSION['role'] !== 'admin' && $report['user_id'] != $_SESSION['user_id']) {
     die("Akses ditolak.");
+}
+
+// Email hanya ada pada akun lama/admin; pelapor baru memakai NPM/NIDN.
+$reporterMeta = [];
+if (!empty($report['email'])) {
+    $reporterMeta[] = (string) $report['email'];
+}
+if (!empty($report['npm'])) {
+    $reporterMeta[] = spacenest_identity_short_label((string) ($report['user_type'] ?? 'mahasiswa')) . ' ' . (string) $report['npm'];
 }
 
 // Ambil Status Logs (US-10)
@@ -40,7 +60,7 @@ include __DIR__ . '/includes/header.php';
             <div>
                 <span class="text-xs font-semibold text-orange-700 tracking-wide uppercase">Detail Laporan #<?= $report['id'] ?></span>
                 <h1 class="text-2xl font-bold text-stone-900"><?= htmlspecialchars($report['facility_name']) ?></h1>
-                <p class="text-xs text-stone-500 mt-0.5">Pelapor: <?= htmlspecialchars($report['reporter_name']) ?> (<?= $report['email'] ?>)</p>
+                <p class="text-xs text-stone-500 mt-0.5">Pelapor: <?= htmlspecialchars($report['reporter_name'], ENT_QUOTES, 'UTF-8') ?><?php if ($reporterMeta): ?> (<?= htmlspecialchars(implode(' · ', $reporterMeta), ENT_QUOTES, 'UTF-8') ?>)<?php endif; ?></p>
             </div>
             <span class="px-3 py-1 rounded-full font-bold text-xs bg-amber-100 text-amber-800"><?= $report['status'] ?></span>
         </div>

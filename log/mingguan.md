@@ -133,23 +133,32 @@
 - [ ] **Pengembangan Dashboard Admin:**
   - Menyusun tabel status pengajuan dan aksi validasi laporan oleh pihak sarpras di `admin_dashboard.php`.
 
-## Minggu ke-4 — Stabilisasi Auth, Pemindahan Section Fasilitas & Checkpoint Commit
+## Minggu ke-4 — Fitur Pelapor, Aset Lab, Panduan, Profil & Layout
 
 ### Ringkasan Pekerjaan
-- Menyelesaikan dan memvalidasi sistem autentikasi & registrasi berbasis PHP Native (katalog 8 prodi FTST: `S1INF`, `S1EKTR`, `D3EKTR`, `S1MSN`, `D3MSN`, `S1SPL`, `D3KOM`, `S1IND`; validasi NPM mahasiswa 14 digit; peran Dosen dengan kode akses `PRODI` + `DOSEN` tanpa spasi; toggle lihat/sembunyikan kata sandi & aturan kekuatan kata sandi; *rate limit* maksimal 3 percobaan gagal; CSRF token; `session_regenerate_id(true)`; *prepared statement*; serta *escaping* `htmlspecialchars`).
-- Memindahkan section **Fasilitas FTST UM.ID** dari `dashboard.php` ke `index.php` di antara bagian hero *"Setiap laporan punya jejak. Setiap perubahan tercatat."* dan *"Tiga langkah dari laporan sampai selesai"*.
-- Membatalkan blok statistik teks/panel putaran lalu dan memulihkan `dashboard.php` serta `admin_dashboard.php` setelah sempat terkena `git checkout --`, lalu memverifikasi seluruh file PHP (`php -l`) dan status *working tree* melalui audit kode.
-- Melakukan `git commit` dan `git push` ke branch `fix/stabilkan-php-native` untuk mengunci *checkpoint* progres fitur pelapor (aset lab di `assets/img/dashboard_user/`, `panduan_laporan.php`, `profil.php`, *drag & drop upload*, `includes/header.php`, `includes/footer.php`, `database.sql`, `uploads/`) beserta perbaikan minggu ini.
+- **Dashboard Pelapor (`dashboard.php`):** Menampilkan foto laboratorium resmi FTST UM.ID (`labai.png`, `labiot.png`, `labelektro.png`, `labmesin.png`, `labsipil.png`) di *grid* fasilitas dengan *aspect ratio*/frame seragam, sudut membulat konsisten, dan *full-bleed* pada Lab AI serta Lab IoT; menambahkan kartu pelengkap aksi di slot *grid* serta merapikan bagian penutup sebelum *footer* menjadi paragraf informasi sederhana yang merujuk ke situs resmi FTST UM.ID.
+- **Aset & Penyimpanan Gambar (`assets/img/dashboard_user/` & `uploads/`):** Merapikan dan menyeragamkan nama file aset gambar laboratorium ke format `.png` (`labai.png`, `labelektro.png`, `labiot.png`, `labmesin.png`, `labsipil.png`), serta menyediakan folder unggahan (`uploads/`) untuk menampung file unggahan lokal/avatar/laporan.
+- **Halaman Panduan Pelaporan (`panduan_laporan.php`):** Membuat halaman panduan khusus peran pelapor yang memuat langkah pembuatan laporan, perbandingan contoh laporan spesifik vs kurang lengkap, rincian detail per jenis kendala, tautan cepat ke halaman laporan dan *dashboard*, serta menyambungkan aksesnya ke navigasi/menu pelapor.
+- **Halaman Profil Pelapor (`profil.php`):** Membuat halaman profil khusus pelapor dengan informasi akun, ringkasan aktivitas laporan, *form* ubah informasi dasar, penghapusan *bar* navigasi bawah yang duplikat, serta fitur CRUD foto profil (tampil foto dengan *fallback* inisial, unggah/ganti foto dengan validasi sisi server & hapus file lama, serta hapus foto).
+- **Interaksi Drag & Drop Unggah Foto (`profil.php`, `laporan_buat.php`, dll.):** Mengubah *input* unggah foto menjadi area *drag and drop* yang juga mendukung klik pilih file.
+- **Layout & Header/Footer (`includes/header.php`, `includes/footer.php`, `database.sql`):** Menyesuaikan *shell layout*, tampilan avatar di *header*, dan dukungan skema/data terkait fitur baru tanpa mengubah alur utama admin.
 
-### Catatan & Tindak Lanjut
-- Menyamakan kebijakan kekuatan kata sandi & *toggle* password pada registrasi admin (`admin_register.php`) serta menambahkan verifikasi CSRF pada form POST di luar autentikasi (`update_status`, `laporan_buat`, `profil`).
-- Merapikan sinkronisasi foto profil di *navbar* dan lebar penuh (*full width*) pada `panduan_laporan.php`, `profil.php`, serta `laporan_daftar.php`.
+### Catatan & Hal yang Masih Perlu Dibereskan / Diverifikasi Nanti
+- **Foto profil di *navbar*:** Masih muncul inisial NS di beberapa halaman—perlu dipastikan sinkronisasi *path* dan *session*/DB-nya benar-benar jalan.
+- **Lebar penuh konten (*full width*):** Di `panduan_laporan.php`, `profil.php`, dan `laporan_daftar.php` masih terasa belum penuh maksimal.
 
 ---
 
-## Minggu ke-5 — Statistik Berbentuk Chart (Pelapor & Admin) & Persiapan Migrasi CI4
+## Minggu ke-5 — Stabilisasi Auth, Pemindahan Section Fasilitas, Checkpoint Commit & Statistik Chart
 
-### Rencana & Fokus Pekerjaan
-- **Halaman Pelapor (`dashboard.php` — Personal Impact & Response Tracker):** Menyusun visualisasi berbasis *chart* (seperti *doughnut/pie chart* status laporan pribadi dan *bar/line chart* aktivitas/riwayat laporan milik pelapor) dengan *prepared statement* dan penanganan *empty state* yang rapi.
-- **Halaman Admin (`admin_dashboard.php` — Hotspot, Prodi & Category Intelligence):** Menyusun visualisasi berbasis *chart* untuk **Top Hotspot Fasilitas**, **Sebaran per Program Studi FTST & Peran (Mahasiswa vs Dosen)**, serta **Sebaran per Kategori Kerusakan** (*Hardware/Lab*, *Jaringan/Internet*, *Mebel/Ruangan*, *Lainnya*, dll.).
-- **Persiapan CodeIgniter 4:** Menjadikan struktur data dan alur PHP Native yang sudah stabil sebagai acuan saat transisi ke arsitektur MVC CodeIgniter 4.
+### Progres Awal Minggu ke-5
+- Menyelesaikan dan memvalidasi sistem autentikasi & registrasi berbasis PHP Native (katalog 8 prodi FTST: `S1INF`, `S1EKTR`, `D3EKTR`, `S1MSN`, `D3MSN`, `S1SPL`, `D3KOM`, `S1IND`; validasi NPM mahasiswa 14 digit; peran Dosen dengan kode akses `PRODI` + `DOSEN` tanpa spasi; *toggle* lihat/sembunyikan kata sandi & aturan kekuatan kata sandi; *rate limit* maksimal 3 percobaan gagal; CSRF token; `session_regenerate_id(true)`; *prepared statement*; serta *escaping* `htmlspecialchars`).
+- Memindahkan *section* **Fasilitas FTST UM.ID** dari `dashboard.php` ke `index.php` di antara bagian hero *"Setiap laporan punya jejak. Setiap perubahan tercatat."* dan *"Tiga langkah dari laporan sampai selesai"*.
+- Membatalkan blok statistik teks/panel putaran lalu dan memulihkan `dashboard.php` serta `admin_dashboard.php` setelah sempat terkena `git checkout --`, lalu memverifikasi seluruh file PHP (`php -l`) dan status *working tree* melalui audit kode.
+- Melakukan `git commit` dan `git push` ke branch `fix/stabilkan-php-native` untuk mengunci *checkpoint* progres fitur pelapor beserta perbaikan awal minggu ini.
+
+### Rencana & Fokus Lanjutan Minggu ke-5
+- **Statistik Berbentuk *Chart* (Opsi 1 Modifikasi):**
+  - **Halaman Pelapor (`dashboard.php` — *Personal Impact & Response Tracker*):** Visualisasi berbasis *chart* untuk status laporan pribadi dan aktivitas/riwayat laporan milik pelapor dengan *prepared statement* serta *empty state* yang rapi.
+  - **Halaman Admin (`admin_dashboard.php` — *Hotspot, Prodi & Category Intelligence*):** Visualisasi berbasis *chart* untuk **Top Hotspot Fasilitas**, **Sebaran per Program Studi FTST & Peran (Mahasiswa vs Dosen)**, serta **Sebaran per Kategori Kerusakan** (*Hardware/Lab*, *Jaringan/Internet*, *Mebel/Ruangan*, *Lainnya*, dll.).
+- **Persiapan CodeIgniter 4 & Hardening Tambahan:** Menjadikan fondasi PHP Native yang sudah stabil sebagai acuan transisi ke arsitektur MVC CodeIgniter 4, sekaligus merapikan *hardening* lanjutan bila diperlukan.

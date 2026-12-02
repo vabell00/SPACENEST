@@ -56,10 +56,11 @@ function bar(int $n, array $st): string {
 }
 ?>
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-page="index.php">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include __DIR__ . '/includes/theme.php'; ?>
     <title>SPACENEST</title>
     <meta name="description" content="Laporkan AC mati, proyektor error, atau WiFi lemot di FTST. Admin memverifikasi dan setiap perubahan status tercatat di riwayat laporan.">
     <script>document.documentElement.classList.add('js');</script>

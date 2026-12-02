@@ -20,11 +20,27 @@ Sistem Pengajuan dan Administrasi Catatan Eksklusif dengan Navigasi Efisiensi Sa
 
 Konfigurasi bawaan memakai database `spacenest_db`, pengguna MySQL `root` tanpa kata sandi, dan port `3306`. Nilainya dapat diubah menggunakan `SPACENEST_DB_HOST`, `SPACENEST_DB_PORT`, `SPACENEST_DB_NAME`, `SPACENEST_DB_USER`, dan `SPACENEST_DB_PASS`.
 
-Akun demo setelah mengimpor database:
+Akun demo setelah mengimpor `database.sql`:
 
-- Pelapor: `mahasiswa@unisma.ac.id` / `password123`
 - Admin: `admin.ftst@unisma.ac.id` / `password123`
+- Pelapor (semua memakai password `Spacenest#2026`):
+  - `24010000000001` — Alya Prameswari — Teknik Informatika (S1) — Mahasiswa
+  - `24010000000002` — Bagas Herlambang — Teknik Mesin (S1) — Mahasiswa
+  - `0712345678` — Dr. Candra Wijaya, S.T., M.T. — Teknik Elektro (S1) — Dosen
+  - `24010000000003` — Dinda Ayu Lestari — Teknik Sipil (S1) — Mahasiswa
+  - `1987654321` — Eko Nurcahyo, S.Kom., M.Kom. — Teknik Komputer (D3) — Dosen
+
+`database.sql` sudah memuat 12 laporan contoh beserta riwayat statusnya. Untuk
+menyegarkan data demo tanpa impor ulang, jalankan dari folder proyek:
+
+```powershell
+php seed_demo.php
+```
+
+Seeder memakai `password_hash()` untuk akun demo, membuat ulang laporan contoh
+tanpa duplikat, dan membersihkan akun pelapor yang prodinya kosong atau di luar
+8 prodi FTST.
 
 Jika akun demo lama sudah ada tetapi kata sandinya tidak cocok, impor ulang `database.sql`.
-Impor memperbarui kata sandi hanya jika masih berupa hash bawaan lama yang tidak valid;
+Impor memperbarui kata sandi admin hanya jika masih berupa hash bawaan lama yang tidak valid;
 kata sandi akun yang sudah diubah sendiri tidak ditimpa.

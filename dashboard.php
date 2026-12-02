@@ -35,16 +35,69 @@ $lastM = count(array_filter($reports, fn($r) => date('Y-m', strtotime($r['create
 // PERBAIKAN: Menambahkan operator minus (-) yang sebelumnya terpotong
 $delta = $lastM > 0 ? sprintf('%+d%%', round((($thisM - $lastM) / $lastM) * 100)) : '+' . $thisM;
 
-// Distribusi masalah: admin = per program studi, pelapor = per kategori
-$dist = [];
-foreach ($reports as $r) {
-    $k = $is_admin ? ($r['prodi'] ?: 'Dosen / Staf') : $r['category'];
-    $dist[$k] = ($dist[$k] ?? 0) + 1;
-}
-arsort($dist);
-$distMax = $dist ? max($dist) : 1;
+// Distribusi pelapor per program studi (admin): agregasi via prepared statement.
+$distChartLabels = [];
+$distChartFullLabels = [];
+$distChartValues = [];
+$distChartColors = [];
+$distChartBorderColors = [];
+$distChartTotal = 0;
 
-$barColor = ['#1c1917', '#2fbf8f', '#e07a10', '#3b82f6', '#a78bfa'];
+// Palet tetap per prodi agar warna konsisten di tema terang, Dark Mode, dan Mode Baca.
+// Key memakai nama lengkap (lowercase) sekaligus kode prodi (uppercase).
+$distProdiPalette = [
+    ['S1INF',  'Teknik Informatika (S1)', '#2fbf8f', '#159a70'],
+    ['S1MSN',  'Teknik Mesin (S1)',       '#EF4444', '#B91C1C'],
+    ['S1EKTR', 'Teknik Elektro (S1)',     '#2563EB', '#1D4ED8'],
+    ['D3KOM',  'Teknik Komputer (D3)',    '#EAB308', '#A16207'],
+    ['S1SPL',  'Teknik Sipil (S1)',       '#6B7280', '#4B5563'],
+    ['D3EKTR', 'Teknik Elektro (D3)',     '#60A5FA', '#2563EB'],
+    ['D3MSN',  'Teknik Mesin (D3)',       '#F87171', '#DC2626'],
+    ['S1IND',  'Teknik Industri (S1)',    '#8B5CF6', '#6D28D9'],
+];
+$distPaletteByKey = [];
+foreach ($distProdiPalette as [$prodiCode, $prodiName, $fillColor, $strokeColor]) {
+    $distPaletteByKey[$prodiCode] = [$fillColor, $strokeColor];
+    $distPaletteByKey[strtolower($prodiName)] = [$fillColor, $strokeColor];
+}
+// Cadangan untuk nilai prodi lama/tidak dikenal agar tetap mendapat warna yang terbaca.
+$distFallbackPalette = [
+    ['#78716C', '#57534E'],
+    ['#0EA5E9', '#0369A1'],
+    ['#EC4899', '#BE185D'],
+    ['#F97316', '#C2410C'],
+];
+
+if ($is_admin) {
+    $distStmt = $pdo->prepare(
+        "SELECT COALESCE(NULLIF(TRIM(u.prodi), ''), 'Dosen / Staf') AS prodi,
+                COUNT(r.id) AS total
+         FROM reports r
+         JOIN users u ON u.id = r.user_id
+         WHERE u.role = 'pelapor'
+         GROUP BY prodi
+         ORDER BY total DESC, prodi ASC"
+    );
+    $distStmt->execute();
+
+    foreach ($distStmt->fetchAll() as $row) {
+        $fullLabel = (string) $row['prodi'];
+        $shortLabel = preg_replace('/^Teknik\s+/u', '', $fullLabel);
+        if ($shortLabel === null || $shortLabel === '') {
+            $shortLabel = $fullLabel;
+        }
+        $colorPair = $distPaletteByKey[strtolower(trim($fullLabel))]
+            ?? $distPaletteByKey[strtoupper(trim($fullLabel))]
+            ?? $distFallbackPalette[count($distChartColors) % count($distFallbackPalette)];
+
+        $distChartFullLabels[] = $fullLabel;
+        $distChartLabels[] = $shortLabel;
+        $distChartValues[] = (int) $row['total'];
+        $distChartColors[] = $colorPair[0];
+        $distChartBorderColors[] = $colorPair[1];
+        $distChartTotal += (int) $row['total'];
+    }
+}
 
 $statusChip = [
     'Dikirim'      => 'bg-stone-200 text-stone-700',
@@ -53,13 +106,43 @@ $statusChip = [
     'Selesai'      => 'bg-emerald-100 text-emerald-800',
 ];
 
-// Ringkasan strip status pelapor.
-$statusStrip = [
-    ['label' => 'DIKIRIM',      'value' => $statDikirim, 'hint' => 'Menunggu verifikasi', 'icon' => 'fa-paper-plane',     'filter' => 'Dikirim'],
-    ['label' => 'DIVERIFIKASI', 'value' => $statVerif,   'hint' => 'Sudah divalidasi',    'icon' => 'fa-circle-check',    'filter' => 'Diverifikasi'],
-    ['label' => 'DIPROSES',     'value' => $statProses,  'hint' => 'Sedang ditangani',    'icon' => 'fa-screwdriver-wrench', 'filter' => 'Diproses'],
-    ['label' => 'SELESAI',      'value' => $statSelesai, 'hint' => 'Tuntas ditangani',    'icon' => 'fa-flag-checkered',  'filter' => 'Selesai'],
-];
+// Data chart pelapor: agregasi prepared statement khusus user yang sedang login.
+$personalStatus = ['Dikirim' => 0, 'Diverifikasi' => 0, 'Diproses' => 0, 'Selesai' => 0];
+$personalChartTotal = 0;
+$monthLabels = [];
+$monthValues = [];
+if (!$is_admin) {
+    $statusAggStmt = $pdo->prepare('SELECT status, COUNT(*) AS total FROM reports WHERE user_id = ? GROUP BY status');
+    $statusAggStmt->execute([$user_id]);
+    foreach ($statusAggStmt->fetchAll() as $row) {
+        $statusKey = (string) $row['status'];
+        if (array_key_exists($statusKey, $personalStatus)) {
+            $personalStatus[$statusKey] = (int) $row['total'];
+            $personalChartTotal += (int) $row['total'];
+        }
+    }
+
+    // Tren 6 bulan terakhir (bulan tanpa laporan tetap ditampilkan sebagai 0).
+    $chartStart = (new DateTimeImmutable('first day of this month'))->modify('-5 months');
+    $trendStmt = $pdo->prepare(
+        "SELECT DATE_FORMAT(created_at, '%Y-%m') AS ym, COUNT(*) AS total
+         FROM reports
+         WHERE user_id = ? AND created_at >= ?
+         GROUP BY ym
+         ORDER BY ym"
+    );
+    $trendStmt->execute([$user_id, $chartStart->format('Y-m-d 00:00:00')]);
+    $trendRaw = [];
+    foreach ($trendStmt->fetchAll() as $row) {
+        $trendRaw[(string) $row['ym']] = (int) $row['total'];
+    }
+    $shortMonths = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    for ($i = 0; $i < 6; $i++) {
+        $month = $chartStart->modify('+' . $i . ' months');
+        $monthLabels[] = $shortMonths[(int) $month->format('n')] . ' ' . $month->format('Y');
+        $monthValues[] = $trendRaw[$month->format('Y-m')] ?? 0;
+    }
+}
 
 $latestReports = $is_admin ? [] : array_slice($reports, 0, 6);
 
@@ -91,7 +174,7 @@ include __DIR__ . '/includes/header.php';
 
     <?php if ($is_admin): ?>
     <!-- Kartu statistik admin -->
-    <section id="statistik" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 scroll-mt-6">
+    <section id="statistik" class="!mt-8 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 scroll-mt-6">
         <div class="col-span-full">
             <h2 class="text-2xl font-bold">Statistik Laporan</h2>
             <p class="mt-1 text-sm text-stone-600">Statistik jumlah laporan dan progres penanganan.</p>
@@ -120,60 +203,90 @@ include __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
     </section>
 
-    <!-- Distribusi masalah -->
-    <section class="glass-panel p-7">
+    <!-- Distribusi pelapor per program studi -->
+    <section class="glass-panel p-7" aria-labelledby="distribusi-title">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-                <h2 class="text-xl font-bold">Distribusi Pelapor</h2>
+                <h2 id="distribusi-title" class="text-xl font-bold">Distribusi Pelapor</h2>
                 <p class="text-sm text-stone-600">Jumlah laporan menurut program studi pelapor.</p>
             </div>
-            <a href="laporan_daftar.php" class="px-4 py-2 rounded-full bg-white text-sm font-bold shadow-sm hover:bg-stone-50 transition">Lihat daftar &rarr;</a>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-full border border-stone-200 bg-white px-3 py-1.5 text-[11px] font-bold text-stone-600">
+                    <?= (int) $distChartTotal ?> laporan
+                </span>
+                <a href="laporan_daftar.php" class="px-4 py-2 rounded-full bg-white text-sm font-bold shadow-sm hover:bg-stone-50 transition">Lihat daftar &rarr;</a>
+            </div>
         </div>
-        <?php if (!$dist): ?>
-            <p class="mt-10 text-center text-sm text-stone-500">Belum ada data untuk ditampilkan.</p>
+        <?php if ($distChartTotal === 0): ?>
+            <div class="mt-8 rounded-2xl bg-white/60 px-5 py-12 text-center">
+                <span class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-stone-100 text-stone-500"><i class="fa-solid fa-chart-simple"></i></span>
+                <p class="font-bold text-stone-800">Belum ada data untuk ditampilkan</p>
+                <p class="mt-1 text-xs text-stone-500">Chart distribusi akan terisi setelah pelapor mengirim laporan.</p>
+            </div>
         <?php else: ?>
-            <ul class="mt-7 space-y-5">
-                <?php $i = 0; foreach ($dist as $name => $n): ?>
-                    <li>
-                        <div class="flex justify-between text-sm font-semibold mb-1.5"><span><?= htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8') ?></span><span><?= $n ?></span></div>
-                        <div class="h-3.5 rounded-full bg-black/5" role="img" aria-label="<?= htmlspecialchars((string) $name, ENT_QUOTES, 'UTF-8') ?>: <?= $n ?> laporan">
-                            <div class="h-full rounded-full" style="width:<?= max(6, round(($n / $distMax) * 100)) ?>%;background:<?= $barColor[$i++ % count($barColor)] ?>"></div>
-                        </div>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
+            <div class="relative mt-6 w-full" style="height:<?= max(300, min(460, count($distChartLabels) * 42 + 64)) ?>px">
+                <canvas id="chartDistribusiPelapor" role="img" aria-label="Bar chart distribusi laporan menurut program studi pelapor"></canvas>
+            </div>
+            <p class="mt-3 text-[11px] text-stone-500">
+                <i class="fa-solid fa-circle-info mr-1 text-emerald-700"></i>
+                Total <?= (int) $distChartTotal ?> laporan dari <?= count($distChartLabels) ?> kelompok pelapor. Arahkan kursor ke batang untuk melihat nama lengkap prodi.
+            </p>
         <?php endif; ?>
     </section>
     <?php else: ?>
 
-    <!-- Strip status yang ramping dan menyatu -->
-    <section id="statistik" class="rounded-3xl border border-stone-200/70 bg-white px-6 py-5 shadow-sm scroll-mt-6" aria-label="Ringkasan status laporan saya">
-        <div class="flex flex-wrap items-center gap-x-6 gap-y-4">
-            <div class="mr-auto min-w-[12rem]">
-                <p class="text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Ringkasan laporan saya</p>
-                <p class="mt-1 text-sm font-bold text-stone-900">Pantau posisi setiap laporanmu</p>
+    <!-- Chart statistik pelapor -->
+    <section id="statistik" class="grid grid-cols-1 gap-5 xl:grid-cols-5 scroll-mt-6" aria-label="Statistik laporan saya">
+        <article class="glass-panel flex flex-col rounded-3xl p-6 xl:col-span-2">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-stone-900">Status Laporan Saya</h2>
+                    <p class="mt-1 text-xs text-stone-500">Komposisi laporanmu menurut status penanganan.</p>
+                </div>
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700"><i class="fa-solid fa-chart-pie"></i></span>
             </div>
-            <?php foreach ($statusStrip as $item): ?>
-                <a href="laporan_daftar.php?status=<?= htmlspecialchars($item['filter'], ENT_QUOTES, 'UTF-8') ?>"
-                   class="group flex min-w-[8.5rem] flex-1 items-center gap-3 rounded-2xl bg-stone-50 px-4 py-3 transition hover:bg-stone-100"
-                   title="Lihat laporan berstatus <?= htmlspecialchars($item['filter'], ENT_QUOTES, 'UTF-8') ?>">
-                    <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white text-stone-700 shadow-sm"><i class="fa-solid <?= $item['icon'] ?> text-xs"></i></span>
-                    <span class="min-w-0">
-                        <span class="block text-[10px] font-bold uppercase tracking-wide text-stone-500"><?= $item['label'] ?></span>
-                        <span class="block text-xl font-extrabold tight text-stone-900"><?= (int) $item['value'] ?></span>
-                        <span class="block truncate text-[10px] text-stone-500"><?= $item['hint'] ?></span>
-                    </span>
-                </a>
-            <?php endforeach; ?>
-            <div class="flex min-w-[9rem] flex-1 items-center gap-3 rounded-2xl bg-[#1c1917] px-4 py-3 text-white" title="Persentase laporan yang sudah selesai">
-                <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/15"><i class="fa-solid fa-chart-line text-xs"></i></span>
-                <span class="min-w-0">
-                    <span class="block text-[10px] font-bold uppercase tracking-wide text-stone-300">TINGKAT PENANGANAN</span>
-                    <span class="block text-xl font-extrabold tight"><?= $rate ?>%</span>
-                    <span class="block truncate text-[10px] text-stone-300"><?= $statSelesai ?> dari <?= $statTotal ?> selesai</span>
-                </span>
+            <?php if ($personalChartTotal === 0): ?>
+                <div class="mt-5 flex flex-1 flex-col items-center justify-center rounded-2xl bg-white/60 px-5 py-10 text-center">
+                    <span class="mb-3 grid h-12 w-12 place-items-center rounded-full bg-stone-100 text-stone-500"><i class="fa-solid fa-chart-pie"></i></span>
+                    <p class="font-bold text-stone-800">Belum ada laporan</p>
+                    <p class="mt-1 text-xs text-stone-500">Chart status akan terisi setelah kamu mengirim laporan pertama.</p>
+                    <a href="laporan_buat.php" class="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#1c1917] px-4 py-2 text-[11px] font-bold text-white transition hover:bg-black"><i class="fa-solid fa-plus"></i> Buat laporan</a>
+                </div>
+            <?php else: ?>
+                <div class="relative mx-auto mt-4 h-64 w-full max-w-[18rem]">
+                    <canvas id="chartStatusPelapor" role="img" aria-label="Doughnut chart status laporan saya"></canvas>
+                </div>
+                <div class="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-stone-200/60 pt-4 text-[11px] font-bold">
+                    <?php foreach (array_keys($personalStatus) as $statusLabel): ?>
+                        <a href="laporan_daftar.php?status=<?= htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8') ?>" class="text-stone-600 transition hover:text-emerald-800"><?= htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8') ?></a>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </article>
+
+        <article class="glass-panel flex flex-col rounded-3xl p-6 xl:col-span-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-stone-900">Aktivitas 6 Bulan Terakhir</h2>
+                    <p class="mt-1 text-xs text-stone-500">Jumlah laporan yang kamu kirim per bulan.</p>
+                </div>
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sky-100 text-sky-700"><i class="fa-solid fa-chart-column"></i></span>
             </div>
-        </div>
+            <?php if ($personalChartTotal === 0): ?>
+                <div class="mt-5 flex flex-1 flex-col items-center justify-center rounded-2xl bg-white/60 px-5 py-10 text-center">
+                    <span class="mb-3 grid h-12 w-12 place-items-center rounded-full bg-stone-100 text-stone-500"><i class="fa-solid fa-chart-column"></i></span>
+                    <p class="font-bold text-stone-800">Tren belum tersedia</p>
+                    <p class="mt-1 text-xs text-stone-500">Setelah ada laporan, grafik aktivitas bulananmu akan tampil di sini.</p>
+                </div>
+            <?php else: ?>
+                <div class="relative mt-4 h-64 w-full">
+                    <canvas id="chartAktivitasPelapor" role="img" aria-label="Bar chart aktivitas laporan saya per bulan"></canvas>
+                </div>
+                <?php if (array_sum($monthValues) === 0): ?>
+                    <p class="mt-3 rounded-xl bg-white/60 px-4 py-2 text-center text-[11px] text-stone-500">Belum ada laporan dalam 6 bulan terakhir.</p>
+                <?php endif; ?>
+            <?php endif; ?>
+        </article>
     </section>
 
     <!-- Fokus utama: daftar laporan pelapor -->
@@ -233,5 +346,224 @@ include __DIR__ . '/includes/header.php';
     </section>
     <?php endif; ?>
 </div>
+
+<?php if (!$is_admin && $personalChartTotal > 0): ?>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    var statusCanvas = document.getElementById('chartStatusPelapor');
+    var activityCanvas = document.getElementById('chartAktivitasPelapor');
+    if (!statusCanvas || !activityCanvas || typeof Chart === 'undefined') {
+        return;
+    }
+
+    var statusLabels = <?= json_encode(array_keys($personalStatus), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var statusValues = <?= json_encode(array_values($personalStatus), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var monthLabels = <?= json_encode($monthLabels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var monthValues = <?= json_encode($monthValues, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+
+    var snDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var snGrid = snDark ? 'rgba(245,245,244,.14)' : 'rgba(28,25,23,.08)';
+    var snSliceBorder = snDark ? '#171513' : '#ffffff';
+
+    Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+    Chart.defaults.color = snDark ? '#d6d3d1' : '#57534e';
+    Chart.defaults.borderColor = snDark ? 'rgba(245,245,244,.12)' : 'rgba(28,25,23,.1)';
+
+    new Chart(statusCanvas, {
+        type: 'doughnut',
+        data: {
+            labels: statusLabels,
+            datasets: [{
+                data: statusValues,
+                backgroundColor: ['#a8a29e', '#0ea5e9', '#6366f1', '#10b981'],
+                borderColor: snSliceBorder,
+                borderWidth: 2,
+                hoverOffset: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: { usePointStyle: true, boxWidth: 9, padding: 14, font: { size: 11 } }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function (ctx) {
+                            var total = ctx.dataset.data.reduce(function (a, b) { return a + b; }, 0);
+                            var value = Number(ctx.parsed) || 0;
+                            var pct = total > 0 ? Math.round((value / total) * 100) : 0;
+                            return ' ' + ctx.label + ': ' + value + ' laporan (' + pct + '%)';
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    new Chart(activityCanvas, {
+        type: 'bar',
+        data: {
+            labels: monthLabels,
+            datasets: [{
+                label: 'Laporan',
+                data: monthValues,
+                backgroundColor: '#2fbf8f',
+                hoverBackgroundColor: '#159a70',
+                borderRadius: 8,
+                maxBarThickness: 40
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: { precision: 0, stepSize: 1 },
+                    grid: { color: snGrid }
+                },
+                x: { grid: { display: false } }
+            },
+            plugins: { legend: { display: false } }
+        }
+    });
+})();
+</script>
+<?php endif; ?>
+
+<?php if ($is_admin && $distChartTotal > 0): ?>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    var distCanvas = document.getElementById('chartDistribusiPelapor');
+    if (!distCanvas || typeof Chart === 'undefined') {
+        return;
+    }
+
+    var distLabels = <?= json_encode($distChartLabels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var distFullLabels = <?= json_encode($distChartFullLabels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var distValues = <?= json_encode($distChartValues, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var distTotal = <?= (int) $distChartTotal ?>;
+    var distColors = <?= json_encode($distChartColors, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var distBorderColors = <?= json_encode($distChartBorderColors, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+
+    var snDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var snWarm = !snDark && document.documentElement.getAttribute('data-reading') === 'on';
+    var snText = snDark ? '#d6d3d1' : (snWarm ? '#63584B' : '#57534e');
+    var snGrid = snDark ? 'rgba(245,245,244,.14)' : (snWarm ? 'rgba(99,88,75,.18)' : 'rgba(28,25,23,.08)');
+
+    // Skala X diberi ruang satu langkah di kanan agar batang tertinggi tidak
+    // menempel ke tepi area chart. Langkah ikut menyesuaikan nilai terbesar.
+    var distMax = Math.max.apply(null, distValues);
+    var distStep = Math.max(1, Math.ceil(distMax / 5));
+    var distSuggestedMax = distMax + distStep;
+
+    // Label nilai di ujung batang supaya jumlah laporan langsung terbaca.
+    var distValueLabels = {
+        id: 'distValueLabels',
+        afterDatasetsDraw: function (chart) {
+            var meta = chart.getDatasetMeta(0);
+            if (!meta || !meta.data) {
+                return;
+            }
+            var ctx = chart.ctx;
+            ctx.save();
+            ctx.fillStyle = snText;
+            ctx.font = "700 11px 'Plus Jakarta Sans', sans-serif";
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            meta.data.forEach(function (bar, index) {
+                var value = Number(distValues[index]) || 0;
+                ctx.fillText(String(value), bar.x + 9, bar.y);
+            });
+            ctx.restore();
+        }
+    };
+
+    Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+    Chart.defaults.color = snText;
+    Chart.defaults.borderColor = snDark ? 'rgba(245,245,244,.12)' : (snWarm ? 'rgba(99,88,75,.16)' : 'rgba(28,25,23,.1)');
+
+    new Chart(distCanvas, {
+        type: 'bar',
+        data: {
+            labels: distLabels,
+            datasets: [{
+                label: 'Jumlah laporan',
+                data: distValues,
+                backgroundColor: distColors,
+                borderColor: distBorderColors,
+                borderWidth: 1,
+                hoverBackgroundColor: distColors,
+                hoverBorderColor: distBorderColors,
+                borderRadius: 6,
+                borderSkipped: false,
+                barThickness: 'flex',
+                maxBarThickness: 20,
+                categoryPercentage: 0.68,
+                barPercentage: 0.9
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { right: 34, top: 4, left: 2 } },
+            scales: {
+                x: {
+                    beginAtZero: true,
+                    suggestedMax: distSuggestedMax,
+                    ticks: {
+                        precision: 0,
+                        stepSize: distStep,
+                        maxTicksLimit: 6,
+                        color: snText,
+                        font: { size: 11 }
+                    },
+                    grid: { color: snGrid, drawTicks: false },
+                    border: { display: false }
+                },
+                y: {
+                    ticks: {
+                        color: snText,
+                        font: { size: 11, weight: '600' },
+                        autoSkip: false,
+                        padding: 8,
+                        crossAlign: 'far'
+                    },
+                    grid: { display: false },
+                    border: { display: false }
+                }
+            },
+            plugins: {
+                legend: {
+                    position: 'top',
+                    align: 'end',
+                    labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 12, color: snText, font: { size: 11, weight: '600' } }
+                },
+                tooltip: {
+                    callbacks: {
+                        title: function (items) {
+                            return distFullLabels[items[0].dataIndex] || items[0].label;
+                        },
+                        label: function (ctx) {
+                            var value = Number(ctx.parsed.x) || 0;
+                            var pct = distTotal > 0 ? Math.round((value / distTotal) * 100) : 0;
+                            return ' ' + value + ' laporan (' + pct + '%)';
+                        }
+                    }
+                }
+            }
+        },
+        plugins: [distValueLabels]
+    });
+})();
+</script>
+<?php endif; ?>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

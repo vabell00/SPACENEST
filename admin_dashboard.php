@@ -66,6 +66,105 @@ $reportsStmt = $pdo->prepare(
 $reportsStmt->execute();
 $reports = $reportsStmt->fetchAll();
 
+// =========================================================================
+// Data chart intelijen fasilitas (seluruh agregasi memakai prepared statement)
+// =========================================================================
+
+// 1) Sebaran kategori kerusakan.
+$categoryStmt = $pdo->prepare(
+    "SELECT category, COUNT(*) AS total
+     FROM reports
+     GROUP BY category
+     ORDER BY total DESC, category ASC"
+);
+$categoryStmt->execute();
+$categoryLabels = [];
+$categoryValues = [];
+$categoryColors = [];
+$categoryPalette = [
+    'Hardware/Lab'      => '#1c1917',
+    'Jaringan/Internet' => '#2fbf8f',
+    'Mebel/Ruangan'     => '#e07a10',
+    'Lainnya'           => '#3b82f6',
+];
+foreach ($categoryStmt->fetchAll() as $row) {
+    $categoryLabel = (string) $row['category'];
+    $categoryLabels[] = $categoryLabel;
+    $categoryValues[] = (int) $row['total'];
+    $categoryColors[] = $categoryPalette[$categoryLabel] ?? '#78716c';
+}
+$categoryTotal = array_sum($categoryValues);
+
+// 2) Sebaran laporan per prodi (8 prodi + akun lama) dan peran.
+$prodiCatalog = spacenest_prodi_catalog();
+$prodiLabels = array_values($prodiCatalog);
+$prodiFullLabels = array_keys($prodiCatalog);
+$studentSeries = array_fill(0, count($prodiLabels), 0);
+$lecturerSeries = array_fill(0, count($prodiLabels), 0);
+$prodiIndex = [];
+foreach ($prodiFullLabels as $idx => $prodiName) {
+    $prodiIndex[$prodiName] = $idx;
+}
+$legacyIndex = null;
+
+if ($npmReady) {
+    $prodiStmt = $pdo->prepare(
+        "SELECT u.prodi, u.user_type, COUNT(r.id) AS total
+         FROM users u
+         JOIN reports r ON r.user_id = u.id
+         WHERE u.role = 'pelapor'
+         GROUP BY u.prodi, u.user_type"
+    );
+} else {
+    $prodiStmt = $pdo->prepare(
+        "SELECT u.prodi, 'mahasiswa' AS user_type, COUNT(r.id) AS total
+         FROM users u
+         JOIN reports r ON r.user_id = u.id
+         WHERE u.role = 'pelapor'
+         GROUP BY u.prodi"
+    );
+}
+$prodiStmt->execute();
+foreach ($prodiStmt->fetchAll() as $row) {
+    $prodiName = (string) ($row['prodi'] ?? '');
+    $idx = $prodiIndex[$prodiName] ?? null;
+    if ($idx === null) {
+        if ($legacyIndex === null) {
+            $legacyIndex = count($prodiLabels);
+            $prodiLabels[] = 'Akun lama';
+            $prodiFullLabels[] = 'Program studi di luar katalog / akun lama';
+            $studentSeries[] = 0;
+            $lecturerSeries[] = 0;
+        }
+        $idx = $legacyIndex;
+    }
+    $prodiTotal = (int) $row['total'];
+    if (spacenest_normalize_user_type((string) ($row['user_type'] ?? 'mahasiswa')) === 'dosen') {
+        $lecturerSeries[$idx] += $prodiTotal;
+    } else {
+        $studentSeries[$idx] += $prodiTotal;
+    }
+}
+$prodiGrandTotal = array_sum($studentSeries) + array_sum($lecturerSeries);
+
+// 3) Top hotspot lokasi/fasilitas.
+$hotspotStmt = $pdo->prepare(
+    "SELECT location, COUNT(*) AS total
+     FROM reports
+     WHERE location IS NOT NULL AND TRIM(location) <> ''
+     GROUP BY location
+     ORDER BY total DESC, location ASC
+     LIMIT 8"
+);
+$hotspotStmt->execute();
+$hotspotLabels = [];
+$hotspotValues = [];
+foreach ($hotspotStmt->fetchAll() as $row) {
+    $hotspotLabels[] = (string) $row['location'];
+    $hotspotValues[] = (int) $row['total'];
+}
+$hotspotTotal = array_sum($hotspotValues);
+
 $statusStyles = [
     'Dikirim' => 'bg-stone-100 text-stone-700',
     'Diverifikasi' => 'bg-sky-100 text-sky-800',
@@ -101,6 +200,73 @@ include __DIR__ . '/includes/header.php';
             </a>
         </div>
     </div>
+
+    <!-- Visualisasi intelijen fasilitas -->
+    <section class="grid grid-cols-1 gap-6 xl:grid-cols-2" aria-label="Visualisasi statistik laporan">
+        <article class="glass-panel rounded-3xl p-6">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-stone-900">Sebaran Kategori Kerusakan</h2>
+                    <p class="mt-1 text-xs text-stone-500">Perbandingan jumlah laporan per kategori masalah.</p>
+                </div>
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-indigo-100 text-indigo-700"><i class="fa-solid fa-chart-pie"></i></span>
+            </div>
+            <?php if ($categoryTotal === 0): ?>
+                <div class="mt-5 flex flex-col items-center justify-center rounded-2xl bg-white/60 px-5 py-12 text-center">
+                    <span class="mb-3 grid h-12 w-12 place-items-center rounded-full bg-stone-100 text-stone-500"><i class="fa-solid fa-chart-pie"></i></span>
+                    <p class="font-bold text-stone-800">Belum ada data kategori</p>
+                    <p class="mt-1 text-xs text-stone-500">Chart akan terisi setelah ada laporan yang masuk.</p>
+                </div>
+            <?php else: ?>
+                <div class="relative mt-5 h-72">
+                    <canvas id="chartKategoriAdmin" role="img" aria-label="Doughnut chart sebaran kategori kerusakan"></canvas>
+                </div>
+            <?php endif; ?>
+        </article>
+
+        <article class="glass-panel rounded-3xl p-6">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-stone-900">Top Hotspot Fasilitas</h2>
+                    <p class="mt-1 text-xs text-stone-500">Lokasi/fasilitas yang paling sering dilaporkan.</p>
+                </div>
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-rose-100 text-rose-700"><i class="fa-solid fa-location-dot"></i></span>
+            </div>
+            <?php if ($hotspotTotal === 0): ?>
+                <div class="mt-5 flex flex-col items-center justify-center rounded-2xl bg-white/60 px-5 py-12 text-center">
+                    <span class="mb-3 grid h-12 w-12 place-items-center rounded-full bg-stone-100 text-stone-500"><i class="fa-solid fa-location-dot"></i></span>
+                    <p class="font-bold text-stone-800">Belum ada data lokasi</p>
+                    <p class="mt-1 text-xs text-stone-500">Hotspot akan muncul setelah laporan memiliki lokasi.</p>
+                </div>
+            <?php else: ?>
+                <div class="relative mt-5 h-72">
+                    <canvas id="chartHotspotAdmin" role="img" aria-label="Horizontal bar chart top hotspot fasilitas"></canvas>
+                </div>
+            <?php endif; ?>
+        </article>
+
+        <article class="glass-panel rounded-3xl p-6 xl:col-span-2">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-stone-900">Sebaran Program Studi &amp; Peran</h2>
+                    <p class="mt-1 text-xs text-stone-500">Jumlah laporan per prodi FTST, dibandingkan antara Mahasiswa dan Dosen.</p>
+                </div>
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700"><i class="fa-solid fa-graduation-cap"></i></span>
+            </div>
+            <?php if ($prodiGrandTotal === 0): ?>
+                <div class="mt-5 flex flex-col items-center justify-center rounded-2xl bg-white/60 px-5 py-12 text-center">
+                    <span class="mb-3 grid h-12 w-12 place-items-center rounded-full bg-stone-100 text-stone-500"><i class="fa-solid fa-graduation-cap"></i></span>
+                    <p class="font-bold text-stone-800">Belum ada laporan pelapor</p>
+                    <p class="mt-1 text-xs text-stone-500">Chart prodi dan peran akan terisi setelah pelapor mengirim laporan.</p>
+                </div>
+            <?php else: ?>
+                <div class="relative mt-5 h-80">
+                    <canvas id="chartProdiAdmin" role="img" aria-label="Stacked bar chart sebaran laporan per program studi dan peran"></canvas>
+                </div>
+                <p class="mt-3 text-[11px] text-stone-500">Kode prodi mengikuti katalog FTST: S1INF, S1EKTR, D3EKTR, S1MSN, D3MSN, S1SPL, D3KOM, dan S1IND.</p>
+            <?php endif; ?>
+        </article>
+    </section>
 
     <section class="glass-panel p-7">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -172,5 +338,181 @@ include __DIR__ . '/includes/header.php';
         </div>
     </section>
 </div>
+
+<?php if ($categoryTotal > 0 || $prodiGrandTotal > 0 || $hotspotTotal > 0): ?>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+    if (typeof Chart === 'undefined') {
+        return;
+    }
+
+    var categoryCanvas = document.getElementById('chartKategoriAdmin');
+    var hotspotCanvas = document.getElementById('chartHotspotAdmin');
+    var prodiCanvas = document.getElementById('chartProdiAdmin');
+
+    var snDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var snGrid = snDark ? 'rgba(245,245,244,.14)' : 'rgba(28,25,23,.08)';
+    var snSliceBorder = snDark ? '#171513' : '#ffffff';
+
+    Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+    Chart.defaults.color = snDark ? '#d6d3d1' : '#57534e';
+    Chart.defaults.borderColor = snDark ? 'rgba(245,245,244,.12)' : 'rgba(28,25,23,.1)';
+
+    var categoryLabels = <?= json_encode($categoryLabels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var categoryValues = <?= json_encode($categoryValues, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var categoryColors = <?= json_encode($categoryColors, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+
+    if (categoryCanvas) {
+        new Chart(categoryCanvas, {
+            type: 'doughnut',
+            data: {
+                labels: categoryLabels,
+                datasets: [{
+                    data: categoryValues,
+                    backgroundColor: categoryColors,
+                    borderColor: snSliceBorder,
+                    borderWidth: 2,
+                    hoverOffset: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '58%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { usePointStyle: true, boxWidth: 9, padding: 14, font: { size: 11 } }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                var total = ctx.dataset.data.reduce(function (a, b) { return a + b; }, 0);
+                                var value = Number(ctx.parsed) || 0;
+                                var pct = total > 0 ? Math.round((value / total) * 100) : 0;
+                                return ' ' + ctx.label + ': ' + value + ' laporan (' + pct + '%)';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    var prodiLabels = <?= json_encode($prodiLabels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var prodiFullLabels = <?= json_encode($prodiFullLabels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var studentSeries = <?= json_encode($studentSeries, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var lecturerSeries = <?= json_encode($lecturerSeries, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+
+    if (prodiCanvas) {
+        new Chart(prodiCanvas, {
+            type: 'bar',
+            data: {
+                labels: prodiLabels,
+                datasets: [
+                    {
+                        label: 'Mahasiswa',
+                        data: studentSeries,
+                        backgroundColor: '#2fbf8f',
+                        borderRadius: 6,
+                        stack: 'peran'
+                    },
+                    {
+                        label: 'Dosen',
+                        data: lecturerSeries,
+                        backgroundColor: '#0ea5e9',
+                        borderRadius: 6,
+                        stack: 'peran'
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { stacked: true, grid: { display: false } },
+                    y: {
+                        stacked: true,
+                        beginAtZero: true,
+                        ticks: { precision: 0, stepSize: 1 },
+                        grid: { color: snGrid }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: { usePointStyle: true, boxWidth: 9, font: { size: 11 } }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            title: function (items) {
+                                var idx = items[0].dataIndex;
+                                return prodiFullLabels[idx] || items[0].label;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    var hotspotLabels = <?= json_encode($hotspotLabels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var hotspotValues = <?= json_encode($hotspotValues, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+
+    if (hotspotCanvas) {
+        new Chart(hotspotCanvas, {
+            type: 'bar',
+            data: {
+                labels: hotspotLabels,
+                datasets: [{
+                    label: 'Jumlah laporan',
+                    data: hotspotValues,
+                    backgroundColor: '#f43f5e',
+                    hoverBackgroundColor: '#e11d48',
+                    borderRadius: 6,
+                    maxBarThickness: 22
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        ticks: { precision: 0, stepSize: 1 },
+                        grid: { color: snGrid }
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: {
+                            font: { size: 11 },
+                            callback: function (value) {
+                                var label = this.getLabelForValue(value);
+                                return label.length > 24 ? label.slice(0, 23) + '…' : label;
+                            }
+                        }
+                    }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            title: function (items) {
+                                return hotspotLabels[items[0].dataIndex] || '';
+                            },
+                            label: function (ctx) {
+                                return ' ' + ctx.parsed.x + ' laporan';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+})();
+</script>
+<?php endif; ?>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

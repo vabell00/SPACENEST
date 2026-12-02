@@ -292,6 +292,55 @@ include __DIR__ . '/includes/header.php';
         </div>
     </section>
 
+    <!-- Pengaturan tampilan (satu-satunya tempat sakelar tema) -->
+    <section class="glass-panel w-full p-7 rounded-3xl" aria-labelledby="tampilan-title">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-[.16em] text-emerald-700">Tampilan</p>
+                <h2 id="tampilan-title" class="mt-2 text-xl font-bold">Pengaturan tampilan</h2>
+                <p class="mt-1 text-sm text-stone-600">Preferensi ini berlaku di semua halaman dan tersimpan di perangkat ini.</p>
+            </div>
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-[10px] font-bold text-stone-500">
+                <i class="fa-solid fa-laptop"></i> Perangkat ini
+            </span>
+        </div>
+
+        <div class="mt-6 divide-y divide-stone-200/70">
+            <div class="flex flex-wrap items-center justify-between gap-4 py-4">
+                <div class="flex items-start gap-3">
+                    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-700"><i class="fa-solid fa-moon"></i></span>
+                    <div>
+                        <p id="dark-title" class="text-sm font-bold text-stone-900">Dark Mode</p>
+                        <p class="mt-0.5 text-xs text-stone-500">Palet gelap yang nyaman untuk malam hari atau ruangan minim cahaya.</p>
+                    </div>
+                </div>
+                <button type="button" id="toggle-dark" class="sn-switch" role="switch" aria-checked="false" aria-labelledby="dark-title">
+                    <span class="sn-switch-track" aria-hidden="true"><span class="sn-switch-knob"></span></span>
+                    <span class="sn-switch-label" aria-hidden="true">Nonaktif</span>
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-4 py-4">
+                <div class="flex items-start gap-3">
+                    <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-700"><i class="fa-solid fa-book-open-reader"></i></span>
+                    <div>
+                        <p id="reading-title" class="text-sm font-bold text-stone-900">Mode Baca</p>
+                        <p class="mt-0.5 text-xs text-stone-500">Jarak baris lebih lega, lebar baca nyaman, dan kontras yang lebih lembut untuk teks panjang.</p>
+                    </div>
+                </div>
+                <button type="button" id="toggle-reading" class="sn-switch" role="switch" aria-checked="false" aria-labelledby="reading-title">
+                    <span class="sn-switch-track" aria-hidden="true"><span class="sn-switch-knob"></span></span>
+                    <span class="sn-switch-label" aria-hidden="true">Nonaktif</span>
+                </button>
+            </div>
+        </div>
+
+        <p class="mt-4 rounded-xl border border-stone-200/70 bg-white/60 px-4 py-3 text-[11px] leading-relaxed text-stone-500">
+            <i class="fa-solid fa-circle-info mr-1 text-emerald-700"></i>
+            Pengaturan disimpan di browser ini. Jika memakai perangkat lain, aktifkan kembali dari halaman Profil.
+        </p>
+    </section>
+
     <!-- Foto profil -->
     <section class="glass-panel w-full p-7 rounded-3xl">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -374,5 +423,70 @@ include __DIR__ . '/includes/header.php';
         </form>
     </section>
 </div>
+
+<script>
+// Sakelar tema terpusat: perbarui atribut <html>, localStorage, dan cookie.
+(function () {
+    var root = document.documentElement;
+    var THEME_KEY = 'spacenest_theme';
+    var READING_KEY = 'spacenest_reading';
+    var darkButton = document.getElementById('toggle-dark');
+    var readingButton = document.getElementById('toggle-reading');
+
+    function saveCookie(name, value) {
+        try {
+            document.cookie = name + '=' + encodeURIComponent(value) + '; path=/; max-age=31536000; SameSite=Lax';
+        } catch (e) {}
+    }
+
+    function paint(button, active) {
+        if (!button) { return; }
+        button.setAttribute('aria-checked', active ? 'true' : 'false');
+        var label = button.querySelector('.sn-switch-label');
+        if (label) { label.textContent = active ? 'Aktif' : 'Nonaktif'; }
+    }
+
+    function sync() {
+        paint(darkButton, root.getAttribute('data-theme') === 'dark');
+        paint(readingButton, root.getAttribute('data-reading') === 'on');
+    }
+
+    function announce() {
+        try {
+            document.dispatchEvent(new CustomEvent('spacenest:themechange', {
+                detail: {
+                    theme: root.getAttribute('data-theme'),
+                    reading: root.getAttribute('data-reading')
+                }
+            }));
+        } catch (e) {}
+    }
+
+    if (darkButton) {
+        darkButton.addEventListener('click', function () {
+            var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+            root.setAttribute('data-theme', next);
+            root.style.colorScheme = next === 'dark' ? 'dark' : 'light';
+            try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+            saveCookie(THEME_KEY, next);
+            sync();
+            announce();
+        });
+    }
+
+    if (readingButton) {
+        readingButton.addEventListener('click', function () {
+            var next = root.getAttribute('data-reading') === 'on' ? 'off' : 'on';
+            root.setAttribute('data-reading', next);
+            try { localStorage.setItem(READING_KEY, next); } catch (e) {}
+            saveCookie(READING_KEY, next);
+            sync();
+            announce();
+        });
+    }
+
+    sync();
+})();
+</script>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

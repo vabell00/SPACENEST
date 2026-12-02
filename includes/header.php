@@ -67,10 +67,11 @@ if (!$isAdmin) {
 if ($isAdmin) { $rail[] = ['admin_dashboard.php', 'fa-screwdriver-wrench', 'Panel admin', $isAdminArea]; }
 ?>
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-page="<?= htmlspecialchars($page, ENT_QUOTES, 'UTF-8') ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include __DIR__ . '/theme.php'; ?>
     <title>SPACENEST — Monitoring Fasilitas FTST</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">

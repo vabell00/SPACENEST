@@ -155,10 +155,11 @@ $escapedError = htmlspecialchars($error, ENT_QUOTES, 'UTF-8');
 $escapedSuccess = htmlspecialchars($success, ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-page="lupa_password.php">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include __DIR__ . '/includes/theme.php'; ?>
     <title>Lupa Kata Sandi - SPACENEST FTST</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">

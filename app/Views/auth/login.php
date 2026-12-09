@@ -1,5 +1,4 @@
 <?= $this->extend('layouts/main') ?>
-
 <?= $this->section('head') ?>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44' fill='none'%3E%3Ccircle cx='22' cy='22' r='22' fill='%231c1917'/%3E%3Cpath d='M9.5 22a12.5 12.5 0 0 0 25 0' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='17.5' r='4.6' fill='%232fbf8f'/%3E%3C/svg%3E">
@@ -22,7 +21,6 @@
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
 </style>
 <?= $this->endSection() ?>
-
 <?= $this->section('content') ?>
 <?php
 $isRegister = ($mode ?? 'login') === 'register';
@@ -75,7 +73,7 @@ $regUserType = $regUserType ?? 'mahasiswa';
                         <label for="login-password" class="block text-xs font-bold text-stone-700 mb-1.5 uppercase tracking-wider">Kata Sandi</label>
                         <div class="relative">
                             <span class="absolute inset-y-0 left-0 pl-4 flex items-center text-stone-400"><i class="fa-solid fa-lock"></i></span>
-                            <input id="login-password" type="password" name="password" required autocomplete="current-password" placeholder="••••••••" class="w-full pl-11 pr-12 py-3.5 rounded-2xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-sm font-medium text-stone-800 placeholder:text-stone-400 transition shadow-sm">
+                            <input id="login-password" type="password" name="password" required autocomplete="current-password" placeholder="Masukkan kata sandi" class="w-full pl-11 pr-12 py-3.5 rounded-2xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-sm font-medium text-stone-800 placeholder:text-stone-400 transition shadow-sm">
                             <button type="button" data-toggle-password="login-password" aria-controls="login-password" aria-label="Tampilkan kata sandi" aria-pressed="false" class="absolute inset-y-0 right-0 pr-4 flex items-center text-stone-400 hover:text-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f] rounded-r-2xl">
                                 <i class="fa-solid fa-eye" aria-hidden="true"></i>
                             </button>
@@ -124,7 +122,7 @@ $regUserType = $regUserType ?? 'mahasiswa';
                     </div>
                 <?php endif; ?>
 
-                <form method="POST" action="<?= esc(site_url('register')) ?>" class="space-y-3">
+                <form method="POST" action="<?= esc(site_url('register')) ?>" enctype="multipart/form-data" class="space-y-3">
                     <?= csrf_field() ?>
                     <div>
                         <label for="register-name" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Nama Lengkap *</label>
@@ -164,24 +162,53 @@ $regUserType = $regUserType ?? 'mahasiswa';
                             </select>
                         </div>
                     </div>
-                    <div>
-                        <label for="register-access-code" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Kode Akses Prodi *</label>
-                        <div class="relative">
-                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400"><i class="fa-solid fa-key text-xs"></i></span>
-                            <input id="register-access-code" type="text" name="access_code" required autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="20" placeholder="Masukkan kode akses prodi" aria-describedby="register-access-code-hint" class="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium font-mono tracking-wide text-stone-800 placeholder:font-sans placeholder:tracking-normal placeholder:text-stone-400 transition">
-                        </div>
-                        <p id="register-access-code-hint" class="mt-1 text-[10px] leading-relaxed text-stone-500">Kode akses prodi untuk Mahasiswa, contoh S1INF.</p>
-                    </div>
+
                     <div>
                         <label for="register-password" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Kata Sandi *</label>
                         <div class="relative">
                             <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400"><i class="fa-solid fa-lock text-xs"></i></span>
-                            <input id="register-password" type="password" name="register_password" required minlength="8" autocomplete="new-password" placeholder="••••••••" aria-describedby="register-password-hint" class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 placeholder:text-stone-400 transition">
+                            <input id="register-password" type="password" name="register_password" required minlength="8" autocomplete="new-password" placeholder="Masukkan kata sandi" aria-describedby="register-password-hint" class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 placeholder:text-stone-400 transition">
                             <button type="button" data-toggle-password="register-password" aria-controls="register-password" aria-label="Tampilkan kata sandi" aria-pressed="false" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-stone-400 hover:text-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f] rounded-r-xl">
                                 <i class="fa-solid fa-eye text-xs" aria-hidden="true"></i>
                             </button>
                         </div>
                         <p id="register-password-hint" class="mt-1 text-[10px] leading-relaxed text-stone-500">Minimal 8 karakter, serta memuat huruf kapital, huruf kecil, angka, dan simbol.</p>
+                    </div>
+                    <div>
+                        <label for="register-password-confirm" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Konfirmasi Kata Sandi *</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400"><i class="fa-solid fa-lock text-xs"></i></span>
+                            <input id="register-password-confirm" type="password" name="register_password_confirm" required minlength="8" autocomplete="new-password" placeholder="Ulangi kata sandi" class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-800 placeholder:text-stone-400 transition">
+                            <button type="button" data-toggle-password="register-password-confirm" aria-controls="register-password-confirm" aria-label="Tampilkan kata sandi" aria-pressed="false" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-stone-400 hover:text-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f] rounded-r-xl">
+                                <i class="fa-solid fa-eye text-xs" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="register-verification-doc" class="block text-[11px] font-bold text-stone-700 mb-1 uppercase tracking-wider">Dokumen Bukti Mahasiswa Aktif *</label>
+                        <div id="doc-dropzone" class="relative rounded-xl border border-stone-200 bg-stone-50 transition md:border-dashed md:min-h-[148px] md:flex md:items-center md:justify-center md:p-4 md:hover:border-[#2fbf8f] md:hover:bg-emerald-50/30">
+                            <!-- Mobile: ikon input standar -->
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-stone-400 pointer-events-none md:hidden"><i class="fa-solid fa-file-arrow-up text-xs"></i></span>
+                            <!-- Satu input asli (mobile: normal, desktop: overlay transparan di atas dropzone) -->
+                            <input id="register-verification-doc" type="file" name="verification_doc" required accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="register-verification-doc-hint" class="w-full pl-10 pr-3.5 py-2 rounded-xl bg-transparent border-0 focus:outline-none focus:ring-2 focus:ring-[#2fbf8f] focus:bg-white text-xs font-medium text-stone-700 file:mr-3 file:rounded-lg file:border-0 file:bg-[#1c1917] file:px-3 file:py-1.5 file:text-[10px] file:font-bold file:text-white hover:file:bg-stone-800 transition md:absolute md:inset-0 md:z-10 md:h-full md:w-full md:cursor-pointer md:opacity-0 md:pl-0 md:pr-0 md:py-0 md:rounded-xl md:file:hidden md:focus:ring-0">
+                            <!-- Tampilan desktop: drag & drop -->
+                            <div class="hidden md:flex w-full flex-col items-center justify-center gap-2 text-center pointer-events-none px-4 py-3">
+                                <div id="doc-dropzone-icon" class="w-11 h-11 rounded-2xl bg-white border border-stone-200 grid place-items-center text-stone-400 shadow-sm transition">
+                                    <i class="fa-solid fa-cloud-arrow-up text-base"></i>
+                                </div>
+                                <div>
+                                    <p class="text-xs font-bold text-stone-700"><span class="text-[#159a70]">Klik untuk pilih file</span> atau seret &amp; lepas di sini</p>
+                                    <p class="mt-1 text-[10px] text-stone-500">Format PDF atau DOCX &bull; maks. 2 MB</p>
+                                </div>
+                                <div id="doc-dropzone-file" class="hidden mt-1 max-w-full items-center gap-2 rounded-lg bg-white border border-emerald-200 px-3 py-1.5 text-[10px] font-semibold text-emerald-800">
+                                    <i class="fa-solid fa-file-circle-check text-emerald-600 shrink-0"></i>
+                                    <span id="doc-dropzone-filename" class="truncate max-w-[260px]"></span>
+                                    <span id="doc-dropzone-filesize" class="shrink-0 text-emerald-600"></span>
+                                </div>
+                                <p id="doc-dropzone-error" class="hidden mt-1 text-[10px] font-semibold text-rose-600"></p>
+                            </div>
+                        </div>
+                        <p id="register-verification-doc-hint" class="mt-1 text-[10px] leading-relaxed text-stone-500">Unggah bukti status mahasiswa aktif (mis. Surat Keterangan Mahasiswa Aktif atau KRS semester berjalan). Format wajib <span class="font-semibold">PDF</span> atau <span class="font-semibold">DOCX</span>, maks. 2 MB.</p>
                     </div>
                     <button type="submit" class="w-full py-3 rounded-xl bg-[#1c1917] hover:bg-stone-800 text-white font-bold text-xs transition shadow-lg hover:shadow-stone-900/20 flex items-center justify-center gap-2 mt-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2fbf8f]">
                         <span>Daftar Sekarang</span><i class="fa-solid fa-arrow-right text-[10px]"></i>
@@ -271,7 +298,6 @@ $regUserType = $regUserType ?? 'mahasiswa';
     const identityInput = document.getElementById('register-npm');
     const identityLabel = document.getElementById('register-npm-label');
     const identityHint = document.getElementById('register-npm-hint');
-    const accessCodeHint = document.getElementById('register-access-code-hint');
 
     function syncIdentityForRole() {
         if (!userTypeSelect || !identityInput) return;
@@ -280,10 +306,71 @@ $regUserType = $regUserType ?? 'mahasiswa';
         identityInput.setAttribute('pattern', isDosen ? '\\d{8,20}' : '\\d{14}');
         identityInput.setAttribute('maxlength', isDosen ? '20' : '14');
         identityInput.setAttribute('placeholder', isDosen ? 'NIDN / nomor induk dosen' : 'NPM 14 digit');
-        identityHint.textContent = isDosen ? 'NIDN/nomor induk dosen berupa angka 8-20 digit.' : 'NPM mahasiswa wajib tepat 14 digit angka.';
-        accessCodeHint.textContent = isDosen ? 'Kode akses Dosen = kode prodi diikuti DOSEN, contoh S1INFDOSEN.' : 'Kode akses prodi untuk Mahasiswa, contoh S1INF.';
+        if (identityHint) identityHint.textContent = isDosen ? 'NIDN/nomor induk dosen berupa angka 8-20 digit.' : 'NPM mahasiswa wajib tepat 14 digit angka.';
     }
 
     if (userTypeSelect) { userTypeSelect.addEventListener('change', syncIdentityForRole); syncIdentityForRole(); }
+    // Dokumen bukti (desktop dropzone, mobile input standar) - satu input nyata agar submit tetap valid
+    (function () {
+        const dropzone = document.getElementById('doc-dropzone');
+        const input = document.getElementById('register-verification-doc');
+        const fileNameEl = document.getElementById('doc-dropzone-filename');
+        const fileSizeEl = document.getElementById('doc-dropzone-filesize');
+        const fileBox = document.getElementById('doc-dropzone-file');
+        const errorEl = document.getElementById('doc-dropzone-error');
+        const iconWrap = document.getElementById('doc-dropzone-icon');
+        if (!dropzone || !input) return;
+
+        const maxBytes = 2 * 1024 * 1024;
+        const allowedExt = ['pdf', 'docx'];
+
+        function formatBytes(bytes) {
+            if (!bytes || bytes < 1024) return (bytes || 0) + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+        }
+        function setError(msg) {
+            if (!errorEl) return;
+            errorEl.textContent = msg || '';
+            errorEl.classList.toggle('hidden', !msg);
+        }
+        function clearFile() {
+            input.value = '';
+            if (fileNameEl) fileNameEl.textContent = '';
+            if (fileSizeEl) fileSizeEl.textContent = '';
+            if (fileBox) { fileBox.classList.add('hidden'); fileBox.classList.remove('flex'); }
+            setError('');
+            if (iconWrap) { iconWrap.classList.remove('border-emerald-300','bg-emerald-50','text-emerald-600'); iconWrap.classList.add('border-stone-200','bg-white','text-stone-400'); }
+        }
+        function showFile(file) {
+            if (!file) { clearFile(); return; }
+            const name = file.name || 'dokumen';
+            const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+            if (!allowedExt.includes(ext)) { setError('Format tidak didukung. Gunakan PDF atau DOCX.'); input.value=''; if(fileNameEl) fileNameEl.textContent=''; if(fileSizeEl) fileSizeEl.textContent=''; if(fileBox){fileBox.classList.add('hidden');fileBox.classList.remove('flex');} return; }
+            if (file.size > maxBytes) { setError('Ukuran file melebihi 2 MB.'); input.value=''; if(fileNameEl) fileNameEl.textContent=''; if(fileSizeEl) fileSizeEl.textContent=''; if(fileBox){fileBox.classList.add('hidden');fileBox.classList.remove('flex');} return; }
+            setError('');
+            if (fileNameEl) fileNameEl.textContent = name;
+            if (fileSizeEl) fileSizeEl.textContent = '(' + formatBytes(file.size) + ')';
+            if (fileBox) { fileBox.classList.remove('hidden'); fileBox.classList.add('flex'); }
+            if (iconWrap) { iconWrap.classList.add('border-emerald-300','bg-emerald-50','text-emerald-600'); iconWrap.classList.remove('border-stone-200','bg-white','text-stone-400'); }
+        }
+
+        input.addEventListener('change', function () { showFile(input.files && input.files[0] ? input.files[0] : null); });
+
+        ['dragenter','dragover'].forEach(function (evt) {
+            dropzone.addEventListener(evt, function (e) { e.preventDefault(); dropzone.classList.add('border-[#2fbf8f]','bg-emerald-50/50'); });
+        });
+        ['dragleave','drop'].forEach(function (evt) {
+            dropzone.addEventListener(evt, function (e) { e.preventDefault(); dropzone.classList.remove('border-[#2fbf8f]','bg-emerald-50/50'); });
+        });
+        dropzone.addEventListener('drop', function (e) {
+            if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+            if (!(input.files && input.files.length)) {
+                try { const dt = new DataTransfer(); dt.items.add(e.dataTransfer.files[0]); input.files = dt.files; } catch (err) {}
+            }
+            showFile(input.files && input.files[0] ? input.files[0] : null);
+        });
+    })();
 </script>
 <?= $this->endSection() ?>
+

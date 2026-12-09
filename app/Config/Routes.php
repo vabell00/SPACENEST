@@ -22,6 +22,15 @@ $routes->post('admin/dashboard/update-status', 'Admin::updateStatus');
 $routes->get('admin/invite', 'AdminInvite::index');
 $routes->post('admin/invite', 'AdminInvite::generate');
 
+// User Manager routes (admin & user_manager)
+$routes->get('user-manager', 'UserManager::index');
+$routes->post('user-manager/approve/(:num)', 'UserManager::approve/$1');
+$routes->post('user-manager/reject/(:num)', 'UserManager::reject/$1');
+$routes->post('user-manager/suspend/(:num)', 'UserManager::suspend/$1');
+$routes->post('user-manager/reactivate/(:num)', 'UserManager::reactivate/$1');
+$routes->post('user-manager/revoke/(:num)', 'UserManager::revokeSessions/$1');
+$routes->get('user-manager/verification-doc/(:num)', 'UserManager::verificationDoc/$1');
+
 $routes->get('laporan/buat', 'Laporan::buat');
 $routes->post('laporan/buat', 'Laporan::simpan');
 $routes->get('laporan/daftar', 'Laporan::daftar');

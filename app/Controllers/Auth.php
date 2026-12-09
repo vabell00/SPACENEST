@@ -18,11 +18,29 @@ class Auth extends BaseController
     public function login()
     {
         if (session()->get('user_id')) {
-            return redirect()->to(site_url('/'));
+            // If session exists but is invalidated, force logout
+            $userModel = new \App\Models\UserModel();
+            $user = $userModel->getForSessionValidation((int) session()->get('user_id'));
+            $sessionTokenVersion = (int) (session()->get('token_version') ?? 0);
+            $dbTokenVersion = (int) ($user['token_version'] ?? 0);
+            $isActive = $user && ($user['status'] ?? '') === 'active' && $sessionTokenVersion === $dbTokenVersion;
+            if ($isActive) {
+                return redirect()->to(site_url('/'));
+            }
+            session()->destroy();
         }
 
         $mode = $this->request->getGet('mode') === 'register' ? 'register' : 'login';
-        return view('auth/login', $this->loginViewData($mode));
+        $data = $this->loginViewData($mode);
+        $flashError = session()->getFlashdata('error');
+        $flashSuccess = session()->getFlashdata('success');
+        if (is_string($flashError) && $flashError !== '') {
+            $data['error'] = $flashError;
+        }
+        if (is_string($flashSuccess) && $flashSuccess !== '') {
+            $data['success'] = $flashSuccess;
+        }
+        return view('auth/login', $data);
     }
 
     public function register()
@@ -57,14 +75,29 @@ class Auth extends BaseController
         }
 
         $user = $this->users->findByIdentity($identifier);
-        $roleValid = $user && in_array($user['role'], ['pelapor', 'admin'], true);
+        $roleValid = $user && in_array($user['role'], ['pelapor', 'admin', 'user_manager'], true);
 
         if ($roleValid && password_verify($password, $user['password'])) {
+            // Check account status for pelapor and user_manager
+            if (in_array($user['role'], ['pelapor', 'user_manager'], true) && ($user['status'] ?? 'active') !== 'active') {
+                $msg = match ($user['status'] ?? 'pending') {
+                    'pending'     => 'Akun Anda belum diverifikasi. Silakan tunggu persetujuan user manager/admin.',
+                    'suspended'   => 'Akun Anda telah dibekukan. Hubungi administrator.',
+                    'rejected'    => 'Akun Anda ditolak. Hubungi administrator untuk informasi lebih lanjut.',
+                    default       => 'Akun tidak aktif.',
+                };
+                $data['error'] = $msg;
+                return view('auth/login', $data);
+            }
+
             spacenest_auth_clear_failures('login', $identifier);
 
             if (password_needs_rehash($user['password'], PASSWORD_DEFAULT)) {
                 $this->users->update($user['id'], ['password' => password_hash($password, PASSWORD_DEFAULT)]);
             }
+
+            // Update last_login_at
+            $this->users->recordLogin((int) $user['id']);
 
             session()->regenerate();
             $avatar = '';
@@ -76,15 +109,20 @@ class Auth extends BaseController
                 }
             }
             session()->set([
-                'user_id'   => (int) $user['id'],
-                'name'      => $user['name'],
-                'role'      => $user['role'],
-                'prodi'     => $user['prodi'],
-                'user_type' => $user['user_type'] ?? 'mahasiswa',
-                'avatar'    => $avatar,
+                'user_id'       => (int) $user['id'],
+                'name'          => $user['name'],
+                'role'          => $user['role'],
+                'prodi'         => $user['prodi'],
+                'user_type'     => $user['user_type'] ?? 'mahasiswa',
+                'avatar'        => $avatar,
+                'token_version' => (int) ($user['token_version'] ?? 0),
             ]);
 
-            $target = $user['role'] === 'admin' ? 'admin/dashboard' : 'dashboard';
+            $target = match ($user['role']) {
+                'admin'         => 'admin/dashboard',
+                'user_manager'  => 'user-manager',
+                default         => 'dashboard',
+            };
             return redirect()->to(site_url($target));
         }
 
@@ -104,12 +142,12 @@ class Auth extends BaseController
             return redirect()->to(site_url('/'));
         }
 
-        $name       = trim((string) $this->request->getPost('name'));
-        $userType   = spacenest_normalize_user_type((string) $this->request->getPost('user_type'));
-        $npm        = trim((string) $this->request->getPost('npm'));
-        $prodi      = trim((string) $this->request->getPost('prodi'));
-        $accessCode = (string) $this->request->getPost('access_code');
-        $password   = (string) $this->request->getPost('register_password');
+        $name     = trim((string) $this->request->getPost('name'));
+        $userType = spacenest_normalize_user_type((string) $this->request->getPost('user_type'));
+        $npm      = trim((string) $this->request->getPost('npm'));
+        $prodi    = trim((string) $this->request->getPost('prodi'));
+        $password = (string) $this->request->getPost('register_password');
+        $confirm  = (string) $this->request->getPost('register_password_confirm');
 
         $data = $this->loginViewData('register');
         $data['regName'] = $name;
@@ -135,14 +173,20 @@ class Auth extends BaseController
         }
         if (!spacenest_prodi_is_valid($prodi)) {
             $errors[] = 'Pilih program studi dari daftar yang tersedia.';
-        } elseif ($userTypeValid && !spacenest_access_code_matches($prodi, $accessCode, $userType)) {
-            $errors[] = $userType === 'dosen'
-                ? 'Kode akses Dosen harus berupa kode prodi diikuti DOSEN (contoh: S1INFDOSEN).'
-                : 'Kode akses prodi tidak cocok dengan program studi yang dipilih.';
+        }
+        if ($password !== $confirm) {
+            $errors[] = 'Konfirmasi kata sandi tidak sama.';
         }
         $passwordError = spacenest_password_error($password);
         if ($passwordError !== '') {
             $errors[] = $passwordError;
+        }
+
+        // Validate verification document (PDF/DOCX, max 2MB)
+        $docFile = $this->request->getFile('verification_doc');
+        $docError = $this->validateVerificationDoc($docFile);
+        if ($docError !== '') {
+            $errors[] = $docError;
         }
 
         if ($errors) {
@@ -150,23 +194,52 @@ class Auth extends BaseController
             return view('auth/login', $data);
         }
 
+        // Check duplicate NPM
         $existing = $this->users->where('npm', $npm)->first();
         if ($existing) {
             $data['error'] = $identityLabel . ' sudah terdaftar. Silakan masuk atau gunakan ' . $identityLabel . ' lain.';
             return view('auth/login', $data);
         }
 
+        $docPath = null;
+        $storedDocFullPath = null;
         try {
-            $this->users->insert([
-                'name'      => $name,
-                'npm'       => $npm,
-                'user_type' => $userType,
-                'email'     => null,
-                'password'  => password_hash($password, PASSWORD_DEFAULT),
-                'role'      => 'pelapor',
-                'prodi'     => $prodi,
-            ]);
+            // Store verification document first (random name). Cleaned up if DB insert fails.
+            $docStoreDir = WRITEPATH . 'uploads/verification_docs';
+            if (! is_dir($docStoreDir)) {
+                mkdir($docStoreDir, 0755, true);
+            }
+
+            $docPath = $docFile->getRandomName();
+            if (! $docFile->move($docStoreDir, $docPath, true)) {
+                throw new \RuntimeException('Gagal menyimpan dokumen verifikasi.');
+            }
+            $storedDocFullPath = $docStoreDir . DIRECTORY_SEPARATOR . $docPath;
+
+            $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+
+            // Self-register: create pending user (no active session until approved)
+            $userId = $this->users->insert([
+                'name'                  => $name,
+                'npm'                   => $npm,
+                'user_type'             => $userType,
+                'email'                 => null,
+                'password'              => $passwordHash,
+                'role'                  => 'pelapor',
+                'prodi'                 => $prodi,
+                'avatar'                => '',
+                'verification_doc_path' => $docPath,
+                'status'                => 'pending',
+                'token_version'         => 0,
+            ], true);
+
+            if (! $userId) {
+                throw new \RuntimeException('Gagal membuat akun');
+            }
         } catch (\Throwable $e) {
+            if ($storedDocFullPath && is_file($storedDocFullPath)) {
+                @unlink($storedDocFullPath);
+            }
             if (str_contains($e->getMessage(), 'Duplicate') || str_contains($e->getMessage(), '1062')) {
                 $data['error'] = $identityLabel . ' sudah terdaftar. Silakan masuk atau gunakan ' . $identityLabel . ' lain.';
                 return view('auth/login', $data);
@@ -176,16 +249,14 @@ class Auth extends BaseController
             return view('auth/login', $data);
         }
 
-        $data['success'] = 'Pendaftaran berhasil! Silakan masuk menggunakan '
-            . ($userType === 'dosen' ? 'NIDN/nomor induk' : 'NPM')
-            . ' dan kata sandi Anda.';
+        $data['success'] = 'Pendaftaran berhasil! Akun Anda berstatus <strong>Menunggu Persetujuan (Pending)</strong>. '
+            . 'Dokumen bukti keaktifan Anda akan diperiksa oleh user manager/admin sebelum akun diaktifkan.';
         $data['regName'] = '';
         $data['regNpm'] = '';
         $data['regProdi'] = '';
         $data['regUserType'] = 'mahasiswa';
         return view('auth/login', $data);
     }
-
     public function forgotPassword()
     {
         if (session()->get('user_id')) {
@@ -334,7 +405,11 @@ class Auth extends BaseController
                     return view('auth/lupa_password', $viewData);
                 }
 
-                $this->users->update($user['id'], ['password' => password_hash($password, PASSWORD_DEFAULT)]);
+                // Update password and increment token_version to revoke sessions
+                $this->users->update($user['id'], [
+                    'password'      => password_hash($password, PASSWORD_DEFAULT),
+                    'token_version' => ((int) ($user['token_version'] ?? 0)) + 1,
+                ]);
                 spacenest_auth_clear_failures('login', (string) $reset['npm']);
                 session()->remove('password_reset');
                 session()->regenerate();
@@ -357,6 +432,87 @@ class Auth extends BaseController
     {
         session()->destroy();
         return redirect()->to(site_url('login'));
+    }
+
+    /**
+     * Validate uploaded verification document (PDF or DOCX only, max 2MB).
+     * Returns empty string when valid, or an error message.
+     */
+    private function validateVerificationDoc($file): string
+    {
+        if ($file === null || ! method_exists($file, 'isValid')) {
+            return 'Dokumen bukti mahasiswa aktif wajib diunggah (PDF atau DOCX, maks. 2 MB).';
+        }
+
+        // UPLOAD_ERR_NO_FILE
+        if ($file->getError() === UPLOAD_ERR_NO_FILE) {
+            return 'Dokumen bukti mahasiswa aktif wajib diunggah (PDF atau DOCX, maks. 2 MB).';
+        }
+
+        if (! $file->isValid()) {
+            $err = $file->getError();
+            if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
+                return 'Ukuran dokumen melebihi batas maksimal 2 MB.';
+            }
+            return 'Dokumen bukti mahasiswa aktif tidak valid. Pastikan file PDF/DOCX (maks. 2 MB) diunggah dengan benar.';
+        }
+
+        $maxBytes = 2 * 1024 * 1024;
+        if ($file->getSizeByUnit('b') > $maxBytes) {
+            return 'Ukuran dokumen melebihi batas maksimal 2 MB.';
+        }
+
+        $ext = strtolower((string) $file->getExtension());
+        // Also check client extension as fallback
+        $clientExt = strtolower((string) pathinfo((string) $file->getClientName(), PATHINFO_EXTENSION));
+        if (! in_array($ext, ['pdf', 'docx'], true) || ! in_array($clientExt, ['pdf', 'docx'], true) || $ext !== $clientExt) {
+            return 'Format dokumen tidak didukung. Gunakan hanya file PDF atau DOCX.';
+        }
+
+        // MIME / signature check (do not trust extension alone)
+        $tmpPath = $file->getTempName();
+        if (! is_string($tmpPath) || $tmpPath === '' || ! is_file($tmpPath)) {
+            return 'Dokumen bukti mahasiswa aktif tidak dapat dibaca. Silakan unggah ulang.';
+        }
+
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mime = $finfo ? finfo_file($finfo, $tmpPath) : '';
+        if ($finfo) {
+            finfo_close($finfo);
+        }
+        $mime = strtolower((string) $mime);
+
+        $allowedMimes = [
+            'pdf'  => ['application/pdf'],
+            'docx' => [
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'application/zip',
+                'application/octet-stream', // some servers report docx as octet-stream
+            ],
+        ];
+
+        $handle = fopen($tmpPath, 'rb');
+        $header = $handle ? fread($handle, 8) : '';
+        if ($handle) {
+            fclose($handle);
+        }
+        $header = is_string($header) ? $header : '';
+
+        if ($ext === 'pdf') {
+            $signatureOk = str_starts_with($header, '%PDF-');
+            $mimeOk = in_array($mime, $allowedMimes['pdf'], true);
+            if (! $signatureOk || ! $mimeOk) {
+                return 'File PDF tidak valid. Pastikan dokumen adalah PDF asli (bukan file lain yang diganti ekstensinya).';
+            }
+        } elseif ($ext === 'docx') {
+            $signatureOk = str_starts_with($header, "PK\x03\x04"); // ZIP container
+            $mimeOk = in_array($mime, $allowedMimes['docx'], true);
+            if (! $signatureOk || ! $mimeOk) {
+                return 'File DOCX tidak valid. Pastikan dokumen adalah DOCX asli (bukan file lain yang diganti ekstensinya).';
+            }
+        }
+
+        return '';
     }
 
     private function loginViewData(string $mode): array

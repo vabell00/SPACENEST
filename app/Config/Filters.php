@@ -12,6 +12,8 @@ use CodeIgniter\Filters\InvalidChars;
 use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\PerformanceMetrics;
 use CodeIgniter\Filters\SecureHeaders;
+use App\Filters\AuthFilter;
+use App\Filters\RoleFilter;
 
 class Filters extends BaseFilters
 {
@@ -34,6 +36,8 @@ class Filters extends BaseFilters
         'forcehttps'    => ForceHTTPS::class,
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
+        'auth'          => AuthFilter::class,
+        'role'          => RoleFilter::class,
     ];
 
     /**
@@ -106,5 +110,20 @@ class Filters extends BaseFilters
      *
      * @var array<string, array<string, list<string>>>
      */
-    public array $filters = [];
+    public array $filters = [
+        // Authenticated areas (session + active status + token_version)
+        'auth' => ['before' => [
+            'admin/*',
+            'user-manager',
+            'user-manager/*',
+            'dashboard',
+            'laporan/*',
+            'panduan',
+            'profil',
+            'profil/*',
+        ]],
+        // Role gates
+        'role:admin'              => ['before' => ['admin/*']],
+        'role:admin,user_manager' => ['before' => ['user-manager', 'user-manager/*']],
+    ];
 }

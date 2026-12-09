@@ -5,6 +5,7 @@ $page = (string) ($page ?? '');
 $loggedIn = !empty($session->get('user_id'));
 $name = (string) ($name ?? $session->get('name') ?? 'Pengguna');
 $isAdmin = $role === 'admin';
+$isUserManager = $role === 'user_manager';
 
 if (! $loggedIn) {
     return;
@@ -38,22 +39,42 @@ $pelaporMenus = [
 ];
 $adminMenus = [
     ['key' => 'admin_dashboard.php','label' => 'Dashboard',      'href' => site_url('admin/dashboard'), 'icon' => 'fa-chart-pie'],
+    ['key' => 'user_manager_index.php','label' => 'Kelola Pengguna', 'href' => site_url('user-manager'), 'icon' => 'fa-users-gear'],
     ['key' => 'laporan_daftar.php', 'label' => 'Daftar Laporan', 'href' => site_url('laporan/daftar'),  'icon' => 'fa-list-check'],
     ['key' => 'admin_invite.php',   'label' => 'Kode Undangan',  'href' => site_url('admin/invite'),    'icon' => 'fa-user-plus'],
     ['key' => 'home',               'label' => 'Beranda',        'href' => site_url('/'),               'icon' => 'fa-house'],
 ];
-$menus = $isAdmin ? $adminMenus : $pelaporMenus;
+$userManagerMenus = [
+    ['key' => 'user_manager_index.php','label' => 'Kelola Pengguna', 'href' => site_url('user-manager'), 'icon' => 'fa-users-gear'],
+];
+if ($isAdmin) {
+    $menus = $adminMenus;
+} elseif ($isUserManager) {
+    $menus = $userManagerMenus;
+} else {
+    $menus = $pelaporMenus;
+}
 
 // Detail laporan should highlight Daftar Laporan
 $activePage = $page;
 if ($page === 'laporan_detail.php') {
     $activePage = 'laporan_daftar.php';
 }
+// User manager page
+if ($page === 'user_manager_index.php') {
+    $activePage = 'user_manager_index.php';
+}
 ?>
 <header class="site-header sticky top-0 z-50 border-b border-stone-200/70 bg-white/90 backdrop-blur-md">
   <div class="max-w-7xl mx-auto px-4 sm:px-5">
     <div class="flex items-center justify-between gap-3 min-h-[64px]">
-      <a href="<?= esc($isAdmin ? site_url('admin/dashboard') : site_url('dashboard')) ?>" class="flex items-center gap-2.5 min-w-0 shrink-0" aria-label="SPACENEST">
+      <?php
+        $brandHref = site_url('dashboard');
+        $brandRole = 'Pelapor';
+        if ($isAdmin) { $brandHref = site_url('admin/dashboard'); $brandRole = 'Admin'; }
+        elseif ($isUserManager) { $brandHref = site_url('user-manager'); $brandRole = 'User Manager'; }
+      ?>
+      <a href="<?= esc($brandHref) ?>" class="flex items-center gap-2.5 min-w-0 shrink-0" aria-label="SPACENEST">
         <span class="relative h-9 w-9 rounded-full overflow-hidden border border-stone-200 bg-[#1c1917] text-white shrink-0 grid place-items-center">
           <?php if ($avatarFile !== ''): ?>
             <img src="<?= esc(base_url('uploads/avatars/' . $avatarFile)) ?>" alt="Foto profil <?= esc($name) ?>" class="h-full w-full object-cover object-center">
@@ -63,7 +84,7 @@ if ($page === 'laporan_detail.php') {
         </span>
         <span class="min-w-0">
           <span class="block text-sm font-extrabold tracking-tight text-stone-900 leading-none">SPACENEST</span>
-          <span class="hidden sm:block text-[10px] font-semibold text-stone-500 leading-tight truncate">FTST · <?= esc($isAdmin ? 'Admin' : 'Pelapor') ?></span>
+          <span class="hidden sm:block text-[10px] font-semibold text-stone-500 leading-tight truncate">FTST · <?= esc($brandRole) ?></span>
         </span>
       </a>
 

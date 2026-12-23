@@ -247,3 +247,71 @@
 - **Cakupan browser manual:** pengecekan fungsional sudah dilakukan via `php spark serve` dan HTTP request; disarankan uji manual tambahan di browser desktop/mobile (Chrome/Edge) untuk interaksi Chart.js, lightbox foto, toggle tema, dan upload file.
 - **Data & dokumen lanjutan:** persiapan commit/dokumentasi lanjutan CI4, termasuk ringkasan perubahan, cara setup `spacenest_ci4`, dan checklist regresi sebelum merge/push.
 - **Kebersihan repo native:** seluruh pekerjaan CI4 tidak mengubah `C:\xampp\htdocs\spacenest`; repo native harus tetap `nothing to commit, working tree clean`.
+
+---
+
+## Lanjutan Minggu ke-5 - Self-Register Pelapor, Approval User Manager, & Registrasi Admin via Kode Undangan (CI4)
+
+* **Tanggal Execution:** 10-23 Desember 2026
+* **Branch Kerja:** `migrasi-ci4` (`D:\smt 5\PPL\spacenest-ci4`, CI4 + `spacenest_ci4`)
+* **Referensi Native (read-only):** `C:\xampp\htdocs\spacenest` (tidak disentuh)
+* **Target Utama:** Melengkapi alur onboarding/approval pelapor dan alur registrasi admin berbasis kode undangan pada CodeIgniter 4, dengan hardening akses dan verifikasi E2E.
+
+---
+
+### 1. Self-Register Pelapor, Approval, & Hardening Akses (Commit `8e9a88b`)
+
+#### A. Self-Register Pelapor (Approval-Based)
+- **`Auth::register` (`GET/POST /register`):** form registrasi pelapor dengan field `name`, `identity_number` (NPM wajib 14 digit untuk mahasiswa), `prodi` (katalog FTST), dan upload dokumen verifikasi **wajib** (`PDF/DOC/DOCX`, maks 5MB, validasi MIME/ekstensi + penyimpanan aman di `writable/uploads/verification_docs/` dengan nama acak).
+- **Akun baru dibuat dengan status `pending` dan `token_version=0`** (belum bisa login sampai disetujui). Rate limit registrasi ditambahkan; pesan UX jelas untuk status akun pending/rejected/suspended.
+- **`Auth::attemptLogin`:** memblok login akun non-aktif (`pending`/`rejected`/`suspended`) dengan pesan aman; session login menyimpan konteks user aktif.
+
+#### B. Manajemen Persetujuan Pengguna (`/user-manager`)
+- **Controller/route `/user-manager`:** daftar akun `pending` + ringkasan pengguna terkelola.
+- **Aksi admin/user_manager:** `approve`, `reject`, `suspend`, `reactivate`, `revoke`.
+- **Aturan keamanan aksi:** proteksi CSRF (`POST`), validasi role target/aksi, tolak aksi pada akun `admin`, serta increment `token_version` pada aksi yang menonaktifkan sesi (`reject`/`suspend`/`revoke`) agar sesi lama tidak valid.
+- **Kebersihan data:** file dokumen verifikasi dihapus saat `reject` (dan path dibersihkan) untuk mengurangi data sensitif yang tidak diperlukan.
+
+#### C. Filter Akses & Migrasi Skema User
+- **`AuthFilter`:** wajib session login aktif; validasi ulang status user + `token_version` ke DB (session mismatch/akun non-aktif dipaksa logout).
+- **`RoleFilter`:** pembatasan route berbasis role (`admin`, `user_manager`).
+- **Migrasi skema:** `2026-12-09-000001_AddUserStatusAndTokenVersion.php`, `2026-12-09-000003_AddUserManagerRoleAndBackfillStatus.php`, `2026-12-09-000005_AddVerificationDocPathToUsers.php`.
+- **Pembersihan:** migrasi lama `000002`/`000004` dihapus; referensi `user_manager_tokens.php` dibersihkan dari `navbar.php`/view terkait.
+
+---
+
+### 2. Registrasi Admin via Kode Undangan & Migrasi `admin_invites` (Commit `9ac2a1c`)
+
+#### A. Alur `GET/POST /admin/register`
+- **Controller `AdminRegister`:** akses diizinkan hanya jika (a) session admin aktif, atau (b) membawa kode undangan valid. Kode undangan divalidasi dengan `hash('sha256', token)` terhadap `admin_invites` (`used_at IS NULL` dan `expires_at > NOW()`/waktu valid).
+- **Keamanan form/submit:** CSRF aktif, validasi input (`name`, `email`, `password` min 8, kode undangan), pesan error aman (`esc()`), dan token raw **tidak** ditampilkan ulang setelah submit gagal/sukses.
+- **Transaksi DB + race-safety:** `transBegin/Commit/Rollback`, cek/lock undangan dengan `FOR UPDATE`, cek duplikasi email dengan lock, buat user baru `role=admin`, `status=active`, `token_version=0`, lalu set `used_at` pada undangan (sekali pakai).
+- **Respons akses:** undangan tidak valid/expired/tanpa hak akses -> halaman **403** (`admin/register_forbidden.php`); sukses -> redirect ke login dengan pesan sukses.
+
+#### B. Route, Filter, View, & Migrasi
+- **Route:** `GET admin/register` dan `POST admin/register` ditambahkan di `app/Config/Routes.php`.
+- **Pengecualian filter:** `AuthFilter` dan `RoleFilter` melewati `/admin/register` (termasuk path `/index.php/admin/register`) agar pendaftar admin via undangan valid tidak terblokir guard `admin/*`.
+- **View:** `admin/register.php` (form, prefill `?invite=...`, CSRF, tautan login) dan `admin/register_forbidden.php` (403 jelas/aman). `admin/invite.php` dirapikan dengan tombol **salin kode/link** dan link pendaftaran.
+- **Migrasi idempoten:** `2026-12-10-000006_CreateAdminInvitesTable.php` membuat tabel `admin_invites` (`id`, `token_hash` UNIQUE, `created_by` FK -> `users.id`, `expires_at`, `used_at` nullable, `created_at`) secara aman/kompatibel untuk kondisi DB existing (`CREATE TABLE IF NOT EXISTS`).
+
+---
+
+### 3. Verifikasi, Pembersihan Data Uji, & Rencana Berikutnya
+
+#### A. Verifikasi E2E / Teknis
+- **`php -l`:** lulus untuk controller/filter/view/migrasi yang diubah.
+- **`php spark migrate:status`:** bersih (migrasi `000001`, `000003`, `000005`, `000006` berstatus migrated).
+- **E2E `/admin/register`:** akses tanpa invite/non-admin ditolak (403); invite valid menampilkan form (200, prefill token); submit valid membuat akun admin (`role=admin`, `status=active`, `token_version=0`) + redirect login; `used_at` terisi; reuse invite (GET/POST) ditolak.
+- **Kontrol akses admin:** admin login tetap dapat mengakses halaman generate undangan/registrasi sesuai guard.
+
+#### B. Pembersihan Data Uji DB
+- Data uji alur `/admin/register` dibersihkan dari `spacenest_ci4`: **`admin_invites` kosong** dan **tidak ada sisa akun admin uji** (`testadmin*`).
+- `AUTO_INCREMENT` dirapikan (`admin_invites=1`; `users` disesuaikan ke `MAX(id)+1`).
+- Akun asli yang valid tetap dipertahankan (termasuk admin utama `id=1`).
+
+#### C. Rencana Berikutnya
+- [ ] **Hardening & uji paritas modul Laporan:** validasi edge case upload foto, otorisasi detail/update status, dan konsistensi `status_logs`.
+- [ ] **Hardening & uji paritas modul Dashboard:** verifikasi query/chart untuk data kosong, filter rentang/status, dan konsistensi angka kartu vs chart.
+- [ ] **Hardening & uji paritas modul Profil:** validasi update profil/avatar, fallback avatar, dan sinkronisasi session.
+- [ ] **QA regresi end-to-end:** skenario login/register pending-approval, approval user manager, invite admin, create/update laporan, dark/reading mode, dan kontrol akses role.
+- [ ] **Dokumentasi & commit log:** finalisasi catatan setup `spacenest_ci4`/migrasi dan checklist regresi sebelum merge/push lanjutan.

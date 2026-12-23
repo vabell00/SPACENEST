@@ -11,6 +11,15 @@ class AuthFilter implements FilterInterface
 {
     public function before(RequestInterface $request, $arguments = null)
     {
+        // Skip auth filter for admin register (invite-based registration)
+        $uri = $request->getUri()->getPath();
+        // Handle both /admin/register and /index.php/admin/register
+        if (strpos($uri, '/admin/register') !== false) {
+            log_message('debug', 'AuthFilter SKIPPED for: ' . $uri);
+            return null;
+        }
+
+        log_message('debug', 'AuthFilter RUNNING for: ' . $uri);
         $session = session();
         $userId = $session->get('user_id');
 

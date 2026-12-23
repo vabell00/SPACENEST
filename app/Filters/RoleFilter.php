@@ -13,6 +13,13 @@ class RoleFilter implements FilterInterface
      */
     public function before(RequestInterface $request, $arguments = null)
     {
+        // Skip role filter for admin register (invite-based registration)
+        $uri = $request->getUri()->getPath();
+        // Handle both /admin/register and /index.php/admin/register
+        if (strpos($uri, '/admin/register') !== false) {
+            return null;
+        }
+
         $session = session();
         $userRole = (string) $session->get('role');
 

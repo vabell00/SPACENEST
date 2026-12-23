@@ -22,10 +22,24 @@
     <?php if (!empty($generatedToken)): ?>
       <div class="mb-5 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
         <p class="text-xs font-semibold mb-1">Kode Undangan Berhasil Dibuat (Salin Sekarang):</p>
-        <code class="block p-2.5 rounded-lg bg-white border border-emerald-300 text-xs break-all select-all"><?= esc($generatedToken) ?></code>
+        <code id="invite-token" class="block p-2.5 rounded-lg bg-white border border-emerald-300 text-xs break-all select-all"><?= esc($generatedToken) ?></code>
+        <div class="mt-2 flex flex-col sm:flex-row gap-2">
+            <button type="button" id="copy-token" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition">
+                <i class="fa-solid fa-copy"></i><span>Salin Kode</span>
+            </button>
+            <a href="<?= esc($registrationLink) ?>" target="_blank" rel="noopener"
+               class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-300 bg-white text-emerald-900 text-xs font-semibold hover:bg-emerald-50 transition">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i><span>Buka Form Daftar</span>
+            </a>
+        </div>
         <p class="text-xs font-semibold mt-4 mb-1">Link pendaftaran khusus:</p>
-        <input type="text" readonly value="<?= esc($registrationLink) ?>" class="w-full px-3 py-2.5 rounded-lg bg-white border border-emerald-300 text-xs text-emerald-900 font-mono select-all">
-        <p class="text-[11px] text-emerald-700 mt-2">Berlaku sampai: <strong><?= esc($generatedExp) ?></strong>. Kode hanya ditampilkan sekali.</p>
+        <div class="flex flex-col sm:flex-row gap-2">
+            <input id="register-link" type="text" readonly value="<?= esc($registrationLink) ?>" class="min-w-0 flex-1 px-3 py-2.5 rounded-lg bg-white border border-emerald-300 text-xs text-emerald-900 font-mono select-all focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <button type="button" id="copy-link" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition">
+                <i class="fa-solid fa-link"></i><span>Salin Link</span>
+            </button>
+        </div>
+        <p class="text-[11px] text-emerald-700 mt-2">Berlaku sampai: <strong><?= esc($generatedExp) ?></strong>. Kode dan link hanya ditampilkan sekali.</p>
       </div>
     <?php endif; ?>
 
@@ -37,4 +51,47 @@
     </form>
   </div>
 </div>
+<?= $this->endSection() ?>
+<?= $this->section('script') ?>
+<script>
+(function () {
+    var tokenEl = document.getElementById('invite-token');
+    var copyTokenBtn = document.getElementById('copy-token');
+    var linkEl = document.getElementById('register-link');
+    var copyLinkBtn = document.getElementById('copy-link');
+
+    function copyText(text, btn, successLabel) {
+        var span = btn.querySelector('span');
+        var original = span ? span.textContent : '';
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(function () {
+                if (span) { span.textContent = successLabel; }
+                setTimeout(function () { if (span) { span.textContent = original; } }, 1600);
+            }).catch(function () {
+                fallback(text, btn, successLabel);
+            });
+        } else {
+            fallback(text, btn, successLabel);
+        }
+    }
+
+    function fallback(text, btn, successLabel) {
+        var span = btn.querySelector('span');
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); if (span) { span.textContent = successLabel; } } catch (e) { if (span) { span.textContent = 'Salin manual'; } }
+        document.body.removeChild(ta);
+        setTimeout(function () { if (span) { span.textContent = original; } }, 1600);
+    }
+
+    if (copyTokenBtn && tokenEl) {
+        copyTokenBtn.addEventListener('click', function () { copyText(tokenEl.textContent.trim(), copyTokenBtn, 'Tersalin'); });
+    }
+    if (copyLinkBtn && linkEl) {
+        copyLinkBtn.addEventListener('click', function () { copyText(linkEl.value, copyLinkBtn, 'Tersalin'); });
+    }
+})();
+</script>
 <?= $this->endSection() ?>

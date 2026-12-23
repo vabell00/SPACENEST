@@ -22,6 +22,10 @@ $routes->post('admin/dashboard/update-status', 'Admin::updateStatus');
 $routes->get('admin/invite', 'AdminInvite::index');
 $routes->post('admin/invite', 'AdminInvite::generate');
 
+// Admin register (via invite code)
+$routes->get('admin/register', 'AdminRegister::index');
+$routes->post('admin/register', 'AdminRegister::submit');
+
 // User Manager routes (admin & user_manager)
 $routes->get('user-manager', 'UserManager::index');
 $routes->post('user-manager/approve/(:num)', 'UserManager::approve/$1');
